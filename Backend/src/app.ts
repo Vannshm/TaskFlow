@@ -10,11 +10,13 @@ import comment from './modules/comment/comment.route'
 import notification from './modules/notification/notification.route'
 import activity from './modules/activity/activity.route'
 import dashboard from './modules/dashboard/dashboard.route'
+import { avatarDirectory } from './modules/users/avatarStorage'
 
 const app = express()
 
 app.use(express.json())
 app.use(cookieParser())
+app.use('/uploads/avatars', express.static(avatarDirectory, { maxAge: '1d', immutable: true }))
 
 app.use('/api/auth',authRoute)
 app.use('/api/user',userRoute)
