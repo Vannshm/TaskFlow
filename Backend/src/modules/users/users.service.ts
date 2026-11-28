@@ -51,6 +51,38 @@ export const UpdateUser = async ({
   return user;
 };
 
+export const UpdateUserAvatar = async ({
+  userId,
+  avatarUrl,
+}: {
+  userId: string;
+  avatarUrl: string | null;
+}) => {
+  const currentUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { avatarUrl: true },
+  });
+
+  if (!currentUser) {
+    throw new AuthServiceError("User not found", 404, "USER_NOT_FOUND");
+  }
+
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { avatarUrl },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      avatarUrl: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
+
+  return { user, previousAvatarUrl: currentUser.avatarUrl };
+};
+
 export const UpdatePassword = async ({
   userId,
   Opassword,

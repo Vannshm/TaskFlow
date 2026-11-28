@@ -722,12 +722,32 @@ export default function DashboardPage() {
     }
   };
 
-  const handleSaveProfile = async (payload: { name: string; avatarUrl: string | null }) => {
-    const updatedUser = await apiRequest<CurrentUser>("/user/me", {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    });
-    setUser(updatedUser);
+  const handleSaveProfile = async (payload: {
+    name: string;
+    avatarFile: File | null;
+    removeAvatar: boolean;
+  }) => {
+    if (payload.name !== user?.name) {
+      const updatedUser = await apiRequest<CurrentUser>("/user/me", {
+        method: "PATCH",
+        body: JSON.stringify({ name: payload.name }),
+      });
+      setUser(updatedUser);
+    }
+
+    if (payload.avatarFile) {
+      const updatedUser = await apiRequest<CurrentUser>("/user/me/avatar", {
+        method: "PUT",
+        body: payload.avatarFile,
+        headers: { "Content-Type": payload.avatarFile.type },
+      });
+      setUser(updatedUser);
+    } else if (payload.removeAvatar) {
+      const updatedUser = await apiRequest<CurrentUser>("/user/me/avatar", {
+        method: "DELETE",
+      });
+      setUser(updatedUser);
+    }
   };
 
   const handleChangePassword = async (currentPassword: string, newPassword: string) => {
