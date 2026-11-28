@@ -22,8 +22,10 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   SlidersHorizontal,
   Sparkles,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -32,6 +34,8 @@ import "./DashboardPage.css";
 import Projects, { Avatar, type Project, type ProjectTask as ProjectWorkspaceTask, type ProjectUpdatePayload, type User } from "../projects/Projects";
 import { formatDate, statusLabel } from "../projects/projectUtils";
 import ProjectDetailsPage from "../project-details/ProjectDetailsPage";
+import ProfilePage from "../profile/ProfilePage";
+import SettingsPage, { type WorkspacePreferences } from "../settings/SettingsPage";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
@@ -111,8 +115,34 @@ interface SearchUserResult {
   avatarUrl: string | null;
 }
 
-type View = "overview" | "projects" | "project" | "tasks" | "activity" | "members" | "notifications" | "invitations";
+type View = "overview" | "projects" | "project" | "tasks" | "activity" | "members" | "notifications" | "invitations" | "profile" | "settings";
 type TaskFilter = "ALL" | Task["status"];
+
+interface CurrentUser extends User {
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+const PREFERENCES_STORAGE_KEY = "taskflow.workspace-preferences.v1";
+const DEFAULT_PREFERENCES: WorkspacePreferences = {
+  compactLayout: false,
+  reduceMotion: false,
+};
+
+function readWorkspacePreferences(): WorkspacePreferences {
+  if (typeof window === "undefined") return DEFAULT_PREFERENCES;
+  try {
+    const stored = window.localStorage.getItem(PREFERENCES_STORAGE_KEY);
+    if (!stored) return DEFAULT_PREFERENCES;
+    const parsed = JSON.parse(stored) as Partial<WorkspacePreferences>;
+    return {
+      compactLayout: typeof parsed.compactLayout === "boolean" ? parsed.compactLayout : false,
+      reduceMotion: typeof parsed.reduceMotion === "boolean" ? parsed.reduceMotion : false,
+    };
+  } catch {
+    return DEFAULT_PREFERENCES;
+  }
+}
 
 const EMPTY_SUMMARY: DashboardSummary = {
   projects: { total: 0, active: 0, completed: 0, archived: 0 },
@@ -160,7 +190,7 @@ function priorityLabel(priority: string) {
 
 function isView(value: unknown): value is View {
   return value === "overview" || value === "projects" || value === "project" || value === "tasks" || value === "activity" ||
-    value === "members" || value === "notifications" || value === "invitations";
+    value === "members" || value === "notifications" || value === "invitations" || value === "profile" || value === "settings";
 }
 
 export default function DashboardPage() {
@@ -174,10 +204,14 @@ export default function DashboardPage() {
     ? "project"
     : location.pathname === "/projects"
       ? "projects"
-      : isView(routeView) && routeView !== "projects" && routeView !== "project"
-        ? routeView
-        : "overview";
-  const [user, setUser] = useState<User | null>(null);
+      : location.pathname === "/profile"
+        ? "profile"
+        : location.pathname === "/settings"
+          ? "settings"
+          : isView(routeView) && routeView !== "projects" && routeView !== "project" && routeView !== "profile" && routeView !== "settings"
+            ? routeView
+            : "overview";
+  const [user, setUser] = useState<CurrentUser | null>(null);
   const [summary, setSummary] = useState<DashboardSummary>(EMPTY_SUMMARY);
   const [projects, setProjects] = useState<Project[]>([]);
   const selectedProject = projects.find((project) => project.id === projectId) || null;
@@ -193,6 +227,7 @@ export default function DashboardPage() {
   const [pageError, setPageError] = useState("");
   const [sectionErrors, setSectionErrors] = useState<string[]>([]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [preferences, setPreferences] = useState<WorkspacePreferences>(readWorkspacePreferences);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchUsers, setSearchUsers] = useState<SearchUserResult[]>([]);
@@ -482,16 +517,30 @@ export default function DashboardPage() {
     members: { title: "Members", description: "People collaborating with you across TaskFlow." },
     notifications: { title: "Notifications", description: "Updates and reminders from your workspace." },
     invitations: { title: "Invitations", description: "Project invitations waiting for your response." },
+    profile: { title: "My profile", description: "Manage the personal information your teammates see." },
+    settings: { title: "Settings", description: "Manage your account security and workspace preferences." },
   };
 
   const openView = (nextView: View) => {
     if (nextView === "projects") {
       if (location.pathname !== "/projects") navigate("/projects");
+    } else if (nextView === "profile" || nextView === "settings") {
+      if (location.pathname !== `/${nextView}`) navigate(`/${nextView}`);
     } else {
       navigate("/dashboard", { state: { dashboardView: nextView } });
     }
     setMobileNavOpen(false);
     setSearchOpen(false);
+  };
+
+  const handlePreferenceChange = (key: keyof WorkspacePreferences, value: boolean) => {
+    const nextPreferences = { ...preferences, [key]: value };
+    setPreferences(nextPreferences);
+    try {
+      window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(nextPreferences));
+    } catch {
+      // The preference still applies for this session when browser storage is unavailable.
+    }
   };
 
   const openProject = (nextProjectId: string) => {
@@ -673,6 +722,27 @@ export default function DashboardPage() {
     }
   };
 
+  const handleSaveProfile = async (payload: { name: string; avatarUrl: string | null }) => {
+    const updatedUser = await apiRequest<CurrentUser>("/user/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    setUser(updatedUser);
+  };
+
+  const handleChangePassword = async (currentPassword: string, newPassword: string) => {
+    await apiRequest<unknown>("/user/me/password", {
+      method: "PATCH",
+      body: JSON.stringify({ opass: currentPassword, npass: newPassword }),
+    });
+  };
+
+  const dashboardClassName = [
+    "tf-dashboard",
+    preferences.compactLayout ? "tf-pref-compact" : "",
+    preferences.reduceMotion ? "tf-pref-reduce-motion" : "",
+  ].filter(Boolean).join(" ");
+
   const closeCreateModal = () => {
     if (creatingProject) return;
     setShowCreateProject(false);
@@ -681,7 +751,7 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <main className="tf-dashboard tf-dashboard-loading">
+      <main className={`${dashboardClassName} tf-dashboard-loading`}>
         <div className="tf-loading-card">
           <span className="tf-loading-mark"><img src={logo} alt="" /></span>
           <span className="tf-loading-line" />
@@ -692,7 +762,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="tf-dashboard">
+    <main className={dashboardClassName}>
       <div className={`tf-app-frame ${mobileNavOpen ? "tf-mobile-nav-open" : ""}`}>
         {mobileNavOpen && <button className="tf-mobile-overlay" aria-label="Close menu" onClick={() => setMobileNavOpen(false)} />}
         <aside className="tf-rail" aria-label="Workspace shortcuts">
@@ -711,6 +781,8 @@ export default function DashboardPage() {
           </nav>
           <div className="tf-rail-bottom">
             <button onClick={() => setShowCreateProject(true)} title="Create project" aria-label="Create project"><Plus size={19} /></button>
+            <button className={view === "profile" ? "active" : ""} onClick={() => openView("profile")} title="My profile" aria-label="My profile"><UserRound size={17} /></button>
+            <button className={view === "settings" ? "active" : ""} onClick={() => openView("settings")} title="Settings" aria-label="Settings"><Settings size={17} /></button>
             <button onClick={() => void handleLogout()} disabled={loggingOut} title="Sign out" aria-label="Sign out"><LogOut size={17} /></button>
           </div>
         </aside>
@@ -758,11 +830,11 @@ export default function DashboardPage() {
               </div>
               <button className="tf-top-icon" onClick={() => void refreshDashboard()} disabled={refreshing} aria-label="Refresh dashboard" title="Refresh"><RefreshCw size={16} className={refreshing ? "tf-spin" : ""} /></button>
               <button className="tf-top-icon tf-bell-button" onClick={() => openView("notifications")} aria-label="Open notifications" title="Notifications"><Bell size={17} />{unreadNotifications > 0 && <i />}</button>
-              <div className="tf-user-chip" title={user?.email || "TaskFlow account"}>
+              <button className="tf-user-chip tf-user-chip-button" type="button" title={user?.email || "TaskFlow account"} onClick={() => openView("profile")} aria-label="Open your profile">
                 {user ? <Avatar user={user} /> : <span className="tf-avatar">TF</span>}
                 <span>{user?.name?.split(" ")[0] || "Account"}</span>
                 <ChevronDown size={14} />
-              </div>
+              </button>
             </div>
           </header>
 
@@ -778,8 +850,8 @@ export default function DashboardPage() {
                 <button className="tf-secondary-button" onClick={() => void refreshDashboard()} disabled={refreshing}>
                   <RefreshCw size={15} className={refreshing ? "tf-spin" : ""} /> {refreshing ? "Refreshing" : "Refresh"}
                 </button>
-                {view !== "project" && canCreateTask && <button className="tf-primary-button" onClick={() => openCreateTask()}><Plus size={16} /> New task</button>}
-                <button className="tf-secondary-button" onClick={() => setShowCreateProject(true)}><FolderKanban size={15} /> New project</button>
+                {view !== "project" && view !== "profile" && view !== "settings" && canCreateTask && <button className="tf-primary-button" onClick={() => openCreateTask()}><Plus size={16} /> New task</button>}
+                {view !== "profile" && view !== "settings" && <button className="tf-secondary-button" onClick={() => setShowCreateProject(true)}><FolderKanban size={15} /> New project</button>}
               </div>
             </div>
 
@@ -1096,6 +1168,24 @@ export default function DashboardPage() {
                 <div className="tf-panel-heading"><div><h2>Project invitations</h2><p>Invitations addressed to your account</p></div><span className="tf-count-pill">{invitations.length} pending</span></div>
                 {invitations.length === 0 ? <div className="tf-empty-state"><span className="tf-empty-icon"><Mail size={20} /></span><strong>No pending invitations</strong><p>You’ll see new project invitations here.</p></div> : <div className="tf-invitation-list">{invitations.map((invitation) => <article className="tf-invitation-row" key={invitation.id}><span className="tf-project-mark"><FolderKanban size={16} /></span><div className="tf-invitation-copy"><strong>{invitation.project.name}</strong><small>Invited by {invitation.invitedBy.name} · expires {formatDate(invitation.expiresAt)}</small></div><div className="tf-invitation-actions"><button className="tf-secondary-button tf-small-button" onClick={() => void handleInvitation(invitation.id, "decline")} disabled={invitationActionId === invitation.id}>Decline</button><button className="tf-primary-button tf-small-button" onClick={() => void handleInvitation(invitation.id, "accept")} disabled={invitationActionId === invitation.id}>{invitationActionId === invitation.id ? "Saving…" : "Accept"}</button></div></article>)}</div>}
               </section>
+            )}
+
+            {view === "profile" && user && (
+              <ProfilePage
+                user={user}
+                projectCount={projects.length}
+                activeProjectCount={activeProjects.length}
+                completedTaskCount={summary.tasks.completed}
+                onSaveProfile={handleSaveProfile}
+              />
+            )}
+
+            {view === "settings" && (
+              <SettingsPage
+                preferences={preferences}
+                onPreferenceChange={handlePreferenceChange}
+                onChangePassword={handleChangePassword}
+              />
             )}
 
             <footer className="tf-footer"><span>© {new Date().getFullYear()} TaskFlow</span><span>Make teamwork feel effortless.</span><button onClick={() => void handleLogout()} disabled={loggingOut}><LogOut size={14} /> {loggingOut ? "Signing out…" : "Sign out"}</button></footer>
