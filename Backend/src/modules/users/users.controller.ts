@@ -4,7 +4,6 @@ import { UpdateUser, UpdatePassword, SearchUser as findUser } from "./users.serv
 
 export const UserUpdate: RequestHandler = async (req, res, next) => {
   try {
-    // Get the user ID added by authMiddleware
     const userId = req.userId;
 
     if (!userId) {
@@ -14,17 +13,64 @@ export const UserUpdate: RequestHandler = async (req, res, next) => {
       });
     }
 
-    // Get allowed fields from request body
-    const { name, avatarUrl } = req.body;
+    const { name, avatarUrl } = req.body ?? {};
 
-    // Normalize name only if it was provided
-    const normalizedName =name.trim();
+    if (typeof name !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "A valid profile name is required",
+      });
+    }
 
-    // Update user in database
+    const normalizedName = name.trim();
+    if (!normalizedName || normalizedName.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must contain between 1 and 100 characters",
+      });
+    }
+
+    let normalizedAvatarUrl: string | null | undefined;
+    if (avatarUrl !== undefined) {
+      if (avatarUrl !== null && typeof avatarUrl !== "string") {
+        return res.status(400).json({
+          success: false,
+          message: "Profile image URL must be a string or null",
+        });
+      }
+
+      normalizedAvatarUrl = typeof avatarUrl === "string" ? avatarUrl.trim() : null;
+      if (normalizedAvatarUrl && normalizedAvatarUrl.length > 2048) {
+        return res.status(400).json({
+          success: false,
+          message: "Profile image URL cannot exceed 2048 characters",
+        });
+      }
+
+      if (normalizedAvatarUrl) {
+        try {
+          const parsedUrl = new URL(normalizedAvatarUrl);
+          if (parsedUrl.protocol !== "https:") {
+            return res.status(400).json({
+              success: false,
+              message: "Profile image URL must use HTTPS",
+            });
+          }
+        } catch {
+          return res.status(400).json({
+            success: false,
+            message: "Profile image URL must be a valid HTTPS URL",
+          });
+        }
+      } else {
+        normalizedAvatarUrl = null;
+      }
+    }
+
     const user = await UpdateUser({
       userId,
       name: normalizedName,
-      avatarUrl,
+      avatarUrl: normalizedAvatarUrl,
     });
 
     return res.status(200).json({
@@ -33,13 +79,23 @@ export const UserUpdate: RequestHandler = async (req, res, next) => {
       data: user,
     });
   } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      err.code === "P2002"
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: "That profile name is already in use",
+      });
+    }
     next(err);
   }
 };
 
-export const UpdatePass: RequestHandler = async(req,res,next) => {
-  try{
-
+export const UpdatePass: RequestHandler = async (req, res, next) => {
+  try {
     const userId = req.userId;
 
     if (!userId) {
@@ -49,7 +105,7 @@ export const UpdatePass: RequestHandler = async(req,res,next) => {
       });
     }
 
-    const { opass, npass } = req.body;
+    const { opass, npass } = req.body ?? {};
 
     if (
       typeof opass !== "string" ||
@@ -63,28 +119,39 @@ export const UpdatePass: RequestHandler = async(req,res,next) => {
       });
     }
 
-    await UpdatePassword({userId,Opassword:opass,Npassword:npass});
+    if (npass.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be at least 8 characters",
+      });
+    }
+
+    if (new TextEncoder().encode(npass).length > 72) {
+      return res.status(400).json({
+        success: false,
+        message: "New password cannot exceed 72 UTF-8 bytes",
+      });
+    }
+
+    await UpdatePassword({
+      userId,
+      Opassword: opass,
+      Npassword: npass,
+    });
 
     return res.status(200).json({
-      success:true,
-      message:'Password Updated Sucessfully!'
-    })
-
-  }catch(err){
-    next(err)
+      success: true,
+      message: "Password updated successfully",
+    });
+  } catch (err) {
+    next(err);
   }
-}
+};
 
-export const SearchUser: RequestHandler = async (
-  req,
-  res,
-  next
-) => {
+export const SearchUser: RequestHandler = async (req, res, next) => {
   try {
-    // 1. Get the search query from URL
     const query = req.query.q;
 
-    // 2. Validate the query
     if (typeof query !== "string" || !query.trim()) {
       return res.status(400).json({
         success: false,
@@ -92,17 +159,14 @@ export const SearchUser: RequestHandler = async (
       });
     }
 
-    // 3. Call service to search users
     const users = await findUser(query.trim());
 
-    // 4. Return search results
     return res.status(200).json({
       success: true,
       message: "Users fetched successfully",
       results: users.length,
       data: users,
     });
-
   } catch (err) {
     next(err);
   }
