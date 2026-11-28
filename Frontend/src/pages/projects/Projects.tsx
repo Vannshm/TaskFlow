@@ -7,8 +7,10 @@ import {
 import { formatDate, statusLabel } from "./projectUtils";
 import "./Projects.css";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\\/$/, "");
-const API_ORIGIN = /^https?:\\/\\//i.test(API_BASE) ? new URL(API_BASE).origin : "";
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL;
+const API_ORIGIN = configuredApiBase?.startsWith("http")
+  ? new URL(configuredApiBase).origin
+  : "";
 
 function getAvatarSource(avatarUrl: string | null) {
   if (!avatarUrl) return null;
