@@ -1,6 +1,14 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { CalendarDays, CheckCircle2, Mail, Save, UserRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
+import {
+  CalendarDays,
+  Camera,
+  CheckCircle2,
+  Mail,
+  Save,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { Avatar, type User } from "../projects/Projects";
 import "./ProfilePage.css";
 
@@ -9,13 +17,27 @@ interface ProfilePageUser extends User {
   updatedAt?: string;
 }
 
+interface ProfileSavePayload {
+  name: string;
+  avatarFile: File | null;
+  removeAvatar: boolean;
+}
+
 interface ProfilePageProps {
   user: ProfilePageUser;
   projectCount: number;
   activeProjectCount: number;
   completedTaskCount: number;
-  onSaveProfile: (payload: { name: string; avatarUrl: string | null }) => Promise<void>;
+  onSaveProfile: (payload: ProfileSavePayload) => Promise<void>;
 }
+
+interface SelectedAvatar {
+  file: File;
+  previewUrl: string;
+}
+
+const MAX_AVATAR_SIZE = 5 * 1024 * 1024;
+const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 function formatMemberSince(value?: string) {
   if (!value) return "Member account";
@@ -32,14 +54,56 @@ export default function ProfilePage({
   onSaveProfile,
 }: ProfilePageProps) {
   const [name, setName] = useState(user.name);
-  const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || "");
+  const [selectedAvatar, setSelectedAvatar] = useState<SelectedAvatar | null>(null);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (selectedAvatar) URL.revokeObjectURL(selectedAvatar.previewUrl);
+    };
+  }, [selectedAvatar]);
 
   const normalizedName = name.trim();
-  const normalizedAvatarUrl = avatarUrl.trim();
-  const hasChanges = normalizedName !== user.name || normalizedAvatarUrl !== (user.avatarUrl || "");
+  const displayedAvatarUrl = selectedAvatar?.previewUrl ?? (removeAvatar ? null : user.avatarUrl);
+  const hasChanges =
+    normalizedName !== user.name || selectedAvatar !== null || removeAvatar;
+
+  const handleAvatarSelected = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+
+    setError("");
+    setSuccess("");
+
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+      setError("Choose a JPG, PNG, or WebP image.");
+      event.currentTarget.value = "";
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_SIZE) {
+      setError("Your profile picture must be 5 MB or smaller.");
+      event.currentTarget.value = "";
+      return;
+    }
+
+    setSelectedAvatar({
+      file,
+      previewUrl: URL.createObjectURL(file),
+    });
+    setRemoveAvatar(false);
+  };
+
+  const handleRemoveAvatar = () => {
+    setSelectedAvatar(null);
+    setRemoveAvatar(true);
+    setSuccess("");
+    if (avatarInputRef.current) avatarInputRef.current.value = "";
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -55,25 +119,16 @@ export default function ProfilePage({
       return;
     }
 
-    if (normalizedAvatarUrl) {
-      try {
-        const parsedUrl = new URL(normalizedAvatarUrl);
-        if (parsedUrl.protocol !== "https:") {
-          setError("Profile image URLs must use HTTPS.");
-          return;
-        }
-      } catch {
-        setError("Enter a valid HTTPS image URL, or leave the field empty.");
-        return;
-      }
-    }
-
     setSaving(true);
     try {
       await onSaveProfile({
         name: normalizedName,
-        avatarUrl: normalizedAvatarUrl || null,
+        avatarFile: selectedAvatar?.file ?? null,
+        removeAvatar,
       });
+      setSelectedAvatar(null);
+      setRemoveAvatar(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = "";
       setSuccess("Your profile has been updated.");
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not update your profile.");
@@ -87,7 +142,7 @@ export default function ProfilePage({
       <section className="tf-profile-hero tf-panel">
         <div className="tf-profile-hero-main">
           <div className="tf-profile-avatar-wrap">
-            <Avatar user={{ name: user.name, avatarUrl: user.avatarUrl }} size="lg" />
+            <Avatar user={{ name: user.name, avatarUrl: displayedAvatarUrl }} size="lg" />
           </div>
           <div className="tf-profile-identity">
             <span className="tf-profile-eyebrow"><UserRound size={13} /> PERSONAL ACCOUNT</span>
@@ -140,17 +195,57 @@ export default function ProfilePage({
               <small>Email changes are not available yet.</small>
             </label>
 
-            <label className="tf-profile-field tf-profile-field-wide">
-              <span>Profile image URL <em>Optional</em></span>
-              <input
-                type="url"
-                value={avatarUrl}
-                onChange={(event) => setAvatarUrl(event.target.value)}
-                placeholder="https://example.com/your-photo.png"
-                autoComplete="url"
-              />
-              <small>Use a publicly accessible HTTPS image URL. Leave it empty to use your initials.</small>
-            </label>
+            <div className="tf-profile-photo-field tf-profile-field-wide">
+              <span className="tf-profile-photo-label">Profile picture</span>
+              <div className="tf-profile-photo-control">
+                <div className="tf-profile-photo-preview">
+                  <Avatar user={{ name: user.name, avatarUrl: displayedAvatarUrl }} size="lg" />
+                </div>
+                <div className="tf-profile-photo-copy">
+                  <strong>{selectedAvatar ? selectedAvatar.file.name : "Choose a photo from your device"}</strong>
+                  <small>JPG, PNG or WebP · Maximum file size 5 MB</small>
+                  <div className="tf-profile-photo-actions">
+                    <input
+                      ref={avatarInputRef}
+                      className="tf-profile-file-input"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleAvatarSelected}
+                      aria-label="Choose a profile picture from your device"
+                    />
+                    <button
+                      className="tf-secondary-button tf-small-button"
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      disabled={saving}
+                    >
+                      <Camera size={14} /> Choose photo
+                    </button>
+                    {(user.avatarUrl || selectedAvatar) && !removeAvatar && (
+                      <button
+                        className="tf-profile-remove-photo"
+                        type="button"
+                        onClick={handleRemoveAvatar}
+                        disabled={saving}
+                      >
+                        <Trash2 size={13} /> Remove
+                      </button>
+                    )}
+                    {removeAvatar && (
+                      <button
+                        className="tf-profile-remove-photo"
+                        type="button"
+                        onClick={() => setRemoveAvatar(false)}
+                        disabled={saving}
+                      >
+                        Undo remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <small className="tf-profile-photo-help">Your picture appears beside your name throughout your TaskFlow workspace.</small>
+            </div>
           </div>
 
           {error && <p className="tf-profile-feedback error" role="alert">{error}</p>}
