@@ -700,3 +700,35 @@
   .tf-project-task-filter { width: 100%; justify-content: space-between; }
   .tf-project-task-filter select { flex: 1; max-width: none; }
 }
+
+
+/* Account navigation and user controls */
+.tf-user-chip-button {
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  transition: background .18s ease;
+}
+.tf-user-chip-button:hover { background: #f5f7fa; }
+.tf-user-chip-button:focus-visible { outline: 3px solid rgba(40,121,239,.22); outline-offset: 2px; }
+.tf-rail-bottom button.active { color: var(--tf-blue); background: #eaf2ff; box-shadow: inset 0 0 0 1px #dfebff; }
+
+/* User-controlled workspace preferences (saved locally in this browser). */
+.tf-pref-compact .tf-content { padding-top: 20px; padding-bottom: 14px; }
+.tf-pref-compact .tf-chart-panel,
+.tf-pref-compact .tf-projects-panel,
+.tf-pref-compact .tf-full-panel { padding-top: 14px; padding-bottom: 12px; }
+.tf-pref-compact .tf-project-row { min-height: 46px; padding-top: 6px; padding-bottom: 6px; }
+.tf-pref-compact .tf-task-row,
+.tf-pref-compact .tf-activity-row,
+.tf-pref-compact .tf-notification-row { padding-top: 9px; padding-bottom: 9px; }
+.tf-pref-reduce-motion *,
+.tf-pref-reduce-motion *::before,
+.tf-pref-reduce-motion *::after {
+  scroll-behavior: auto !important;
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+}
