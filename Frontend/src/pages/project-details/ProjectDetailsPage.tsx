@@ -17,7 +17,7 @@ import {
   type ProjectTask,
 } from "../projects/Projects";
 import { formatDate, statusLabel } from "../projects/projectUtils";
-import "../../projects/Projects.css";
+import "../projects/Projects.css";
 
 interface ProjectWorkspaceActivity {
   id: string;
