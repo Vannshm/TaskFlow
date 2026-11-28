@@ -7,6 +7,14 @@ import {
 import { formatDate, statusLabel } from "./projectUtils";
 import "./Projects.css";
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\\/$/, "");
+const API_ORIGIN = /^https?:\\/\\//i.test(API_BASE) ? new URL(API_BASE).origin : "";
+
+function getAvatarSource(avatarUrl: string | null) {
+  if (!avatarUrl) return null;
+  return avatarUrl.startsWith("/") ? `${API_ORIGIN}${avatarUrl}` : avatarUrl;
+}
+
 export interface User { id: string; name: string; email: string; avatarUrl: string | null; }
 export interface ProjectMember { role: "OWNER" | "ADMIN" | "MEMBER"; user: User; }
 export interface Project {
@@ -36,7 +44,8 @@ function getInitials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || "").join("");
 }
 export function Avatar({ user, size = "md" }: { user: Pick<User, "name" | "avatarUrl">; size?: "sm" | "md" | "lg" }) {
-  return <span className={`tf-avatar tf-avatar-${size}`} title={user.name}>{user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : getInitials(user.name)}</span>;
+  const avatarSource = getAvatarSource(user.avatarUrl);
+  return <span className={`tf-avatar tf-avatar-${size}`} title={user.name}>{avatarSource ? <img src={avatarSource} alt="" /> : getInitials(user.name)}</span>;
 }
 
 interface ProjectsProps {
