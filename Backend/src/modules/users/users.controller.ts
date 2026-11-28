@@ -126,7 +126,7 @@ export const UpdatePass: RequestHandler = async (req, res, next) => {
       });
     }
 
-    if (Buffer.byteLength(npass, "utf8") > 72) {
+    if (new TextEncoder().encode(npass).length > 72) {
       return res.status(400).json({
         success: false,
         message: "New password cannot exceed 72 UTF-8 bytes",
