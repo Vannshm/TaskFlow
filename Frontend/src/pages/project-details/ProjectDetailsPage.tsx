@@ -7,6 +7,7 @@ import {
   Clock3,
   ListTodo,
   Mail,
+  MessageSquare,
   Plus,
   ShieldCheck,
   Users,
@@ -40,6 +41,7 @@ interface ProjectDetailsPageProps {
   onOpenActivity: () => void;
   onOpenNotifications: () => void;
   onOpenInvitations: () => void;
+  onOpenTaskDiscussion: (task: ProjectTask) => void;
 }
 
 type DetailsTab = "overview" | "tasks" | "members";
@@ -58,6 +60,7 @@ export default function ProjectDetailsPage({
   onOpenActivity,
   onOpenNotifications,
   onOpenInvitations,
+  onOpenTaskDiscussion,
 }: ProjectDetailsPageProps) {
   const [activeTab, setActiveTab] = useState<DetailsTab>("overview");
   const [taskStatusFilter, setTaskStatusFilter] = useState<TaskStatusFilter>("ALL");
@@ -97,6 +100,14 @@ export default function ProjectDetailsPage({
           <span className={`tf-status-pill task-${task.status.toLowerCase()}`}>{statusLabel(task.status)}</span>
           <span className={`tf-project-work-priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
           <small className="tf-project-work-due">{task.dueDate ? formatDate(task.dueDate) : "No due date"}</small>
+          <button
+            className="tf-task-discuss-button"
+            type="button"
+            onClick={() => onOpenTaskDiscussion(task)}
+            aria-label={`Open discussion for ${task.title}`}
+          >
+            <MessageSquare size={13} /> Discuss
+          </button>
         </article>
       ))}
     </div>
