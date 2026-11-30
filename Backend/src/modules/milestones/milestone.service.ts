@@ -123,12 +123,15 @@ export const getProjectMilestones = async (userId: string, projectId: string) =>
     }),
   ]);
 
-  const totalByMilestone = new Map(
-    taskCounts.map((item) => [item.milestoneId, item._count._all]),
-  );
-  const completedByMilestone = new Map(
-    completedCounts.map((item) => [item.milestoneId, item._count._all]),
-  );
+  const totalByMilestone = new Map<string, number>();
+  for (const item of taskCounts) {
+    if (item.milestoneId) totalByMilestone.set(item.milestoneId, item._count._all);
+  }
+
+  const completedByMilestone = new Map<string, number>();
+  for (const item of completedCounts) {
+    if (item.milestoneId) completedByMilestone.set(item.milestoneId, item._count._all);
+  }
 
   return milestones.map((milestone) => {
     const taskCount = totalByMilestone.get(milestone.id) ?? 0;
