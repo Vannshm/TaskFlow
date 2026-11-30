@@ -28,6 +28,7 @@ import {
   Sparkles,
   UserRound,
   Users,
+  UserPlus,
   X,
 } from "lucide-react";
 import logo from "../../assets/taskflow-logo.png";
@@ -38,6 +39,10 @@ import ProjectDetailsPage from "../project-details/ProjectDetailsPage";
 import ProfilePage from "../profile/ProfilePage";
 import SettingsPage, { type WorkspacePreferences } from "../settings/SettingsPage";
 import TaskCommentsDialog from "../../components/TaskCommentsDialog";
+import InviteMemberDialog, {
+  type CreateInvitationPayload,
+  type InviteCandidate,
+} from "../../components/InviteMemberDialog";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
@@ -104,6 +109,9 @@ interface NotificationItem {
 interface Invitation {
   id: string;
   status: string;
+  role: "ADMIN" | "MEMBER";
+  title: string;
+  message: string | null;
   expiresAt: string;
   createdAt: string;
   project: { id: string; name: string; status: string; description: string | null };
@@ -168,6 +176,9 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   }
   return result.data;
 }
+
+const searchWorkspaceUsers = (query: string) =>
+  apiRequest<SearchUserResult[]>(`/user/search?q=${encodeURIComponent(query)}`);
 
 function timeAgo(value: string) {
   const date = new Date(value);
@@ -269,6 +280,11 @@ export default function DashboardPage() {
     projectName: string;
   } | null>(null);
   const [invitationActionId, setInvitationActionId] = useState<string | null>(null);
+  const [inviteDialog, setInviteDialog] = useState<{
+    project: Project;
+    initialQuery?: string;
+    selectedUser?: InviteCandidate;
+  } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const loadDashboard = useCallback(async () => {
@@ -447,6 +463,8 @@ export default function DashboardPage() {
   const selectedProjectMembership = selectedProject?.members.find((member) => member.user.id === user?.id);
   const canCreateTaskInSelectedProject = selectedProject?.status === "ACTIVE" &&
     (selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN");
+  const canInviteSelectedProject = selectedProject?.status === "ACTIVE" &&
+    (selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN");
 
   const visibleProjectTasks = useMemo(
     () => projectTasks.filter((task) =>
@@ -556,6 +574,19 @@ export default function DashboardPage() {
     setSearchOpen(false);
   };
 
+  const openProjectInviteDialog = (
+    selectedUser?: InviteCandidate,
+    initialQuery = searchQuery,
+  ) => {
+    if (!selectedProject || !canInviteSelectedProject) return;
+    setInviteDialog({
+      project: selectedProject,
+      initialQuery,
+      ...(selectedUser ? { selectedUser } : {}),
+    });
+    setSearchOpen(false);
+  };
+
   const openCreateTask = (preferredProjectId?: string) => {
     setTaskTitle("");
     setTaskDescription("");
@@ -619,6 +650,20 @@ export default function DashboardPage() {
     } finally {
       setCreatingTask(false);
     }
+  };
+
+  const handleSendProjectInvitation = async (payload: CreateInvitationPayload) => {
+    if (!inviteDialog) return;
+
+    const targetProject = inviteDialog.project;
+    await apiRequest(`/invitation/projects/${targetProject.id}/invitation`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+
+    setInviteDialog(null);
+    await refreshDashboard();
+    setPageNotice(`Invitation sent for ${targetProject.name}.`);
   };
 
   const handleUpdateProject = async (targetProjectId: string, payload: ProjectUpdatePayload) => {
@@ -842,15 +887,51 @@ export default function DashboardPage() {
                   />
                   <kbd>⌘ K</kbd>
                 </div>
-                {searchOpen && searchQuery.trim().length >= 2 && (
+                {searchOpen && (searchQuery.trim().length >= 2 || canInviteSelectedProject) && (
                   <>
                     <button className="tf-search-dismiss" aria-label="Close search results" onClick={() => setSearchOpen(false)} />
                     <div className="tf-search-results">
-                      {searchLoading && <div className="tf-search-empty">Searching your workspace…</div>}
-                      {!searchLoading && matchingProjects.length === 0 && matchingTasks.length === 0 && searchUsers.length === 0 && <div className="tf-search-empty">No matching projects, tasks or people.</div>}
-                      {matchingProjects.length > 0 && <div className="tf-search-group"><span>PROJECTS</span>{matchingProjects.map((project) => <button key={project.id} onClick={() => { openProject(project.id); updateSearchQuery(""); }}><FolderKanban size={15} /><span><strong>{project.name}</strong><small>Open project workspace</small></span></button>)}</div>}
-                      {matchingTasks.length > 0 && <div className="tf-search-group"><span>TASKS</span>{matchingTasks.map((task) => <button key={task.id} onClick={() => { setTaskScope("PROJECT"); setTaskProjectFilter(task.project.id); setTaskFilter("ALL"); openView("tasks"); updateSearchQuery(""); }}><ListTodo size={15} /><span><strong>{task.title}</strong><small>{task.project.name}</small></span></button>)}</div>}
-                      {searchUsers.length > 0 && <div className="tf-search-group"><span>PEOPLE</span>{searchUsers.map((person) => <button key={person.id} onClick={() => { void navigator.clipboard?.writeText(person.id); openView("members"); }} title="Copy user ID"><Users size={15} /><span><strong>{person.name}</strong><small>{person.email} · copy user ID</small></span></button>)}</div>}
+                      {canInviteSelectedProject && (
+                        <div className="tf-search-invite-cta">
+                          <span><strong>Grow this project team</strong><small>Invite someone to {selectedProject?.name}</small></span>
+                          <button type="button" onClick={() => openProjectInviteDialog(undefined, searchQuery.trim())}>
+                            <UserPlus size={14} /> Invite member
+                          </button>
+                        </div>
+                      )}
+                      {searchQuery.trim().length < 2 ? (
+                        <div className="tf-search-empty">Type at least 2 characters to search people, projects and tasks.</div>
+                      ) : (
+                        <>
+                          {searchLoading && <div className="tf-search-empty">Searching your workspace…</div>}
+                          {!searchLoading && matchingProjects.length === 0 && matchingTasks.length === 0 && searchUsers.length === 0 && <div className="tf-search-empty">No matching projects, tasks or people.</div>}
+                          {matchingProjects.length > 0 && <div className="tf-search-group"><span>PROJECTS</span>{matchingProjects.map((project) => <button key={project.id} onClick={() => { openProject(project.id); updateSearchQuery(""); }}><FolderKanban size={15} /><span><strong>{project.name}</strong><small>Open project workspace</small></span></button>)}</div>}
+                          {matchingTasks.length > 0 && <div className="tf-search-group"><span>TASKS</span>{matchingTasks.map((task) => <button key={task.id} onClick={() => { setTaskScope("PROJECT"); setTaskProjectFilter(task.project.id); setTaskFilter("ALL"); openView("tasks"); updateSearchQuery(""); }}><ListTodo size={15} /><span><strong>{task.title}</strong><small>{task.project.name}</small></span></button>)}</div>}
+                          {searchUsers.length > 0 && <div className="tf-search-group"><span>PEOPLE</span>{searchUsers.map((person) => {
+                            const alreadyInProject = selectedProject?.members.some((member) => member.user.id === person.id);
+                            return (
+                              <button
+                                key={person.id}
+                                type="button"
+                                disabled={Boolean(canInviteSelectedProject && alreadyInProject)}
+                                onClick={() => {
+                                  if (canInviteSelectedProject && !alreadyInProject) {
+                                    openProjectInviteDialog(person, searchQuery.trim());
+                                  } else {
+                                    void navigator.clipboard?.writeText(person.id);
+                                    openView("members");
+                                  }
+                                }}
+                                title={alreadyInProject ? "Already a member of this project" : canInviteSelectedProject ? "Select this person to invite" : "Copy user ID"}
+                              >
+                                <Users size={15} />
+                                <span><strong>{person.name}</strong><small>{person.email} · {alreadyInProject ? "Already in this project" : canInviteSelectedProject ? "Select to invite" : "copy user ID"}</small></span>
+                                {canInviteSelectedProject && !alreadyInProject && <UserPlus size={14} />}
+                              </button>
+                            );
+                          })}</div>}
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -1080,6 +1161,7 @@ export default function DashboardPage() {
                   onOpenActivity={() => openView("activity")}
                   onOpenNotifications={() => openView("notifications")}
                   onOpenInvitations={() => openView("invitations")}
+                  onInviteMember={() => openProjectInviteDialog(undefined, "")}
                   onOpenTaskDiscussion={(task) => setDiscussionTask({
                     id: task.id,
                     title: task.title,
@@ -1214,7 +1296,7 @@ export default function DashboardPage() {
             {view === "invitations" && (
               <section className="tf-panel tf-full-panel">
                 <div className="tf-panel-heading"><div><h2>Project invitations</h2><p>Invitations addressed to your account</p></div><span className="tf-count-pill">{invitations.length} pending</span></div>
-                {invitations.length === 0 ? <div className="tf-empty-state"><span className="tf-empty-icon"><Mail size={20} /></span><strong>No pending invitations</strong><p>You’ll see new project invitations here.</p></div> : <div className="tf-invitation-list">{invitations.map((invitation) => <article className="tf-invitation-row" key={invitation.id}><span className="tf-project-mark"><FolderKanban size={16} /></span><div className="tf-invitation-copy"><strong>{invitation.project.name}</strong><small>Invited by {invitation.invitedBy.name} · expires {formatDate(invitation.expiresAt)}</small></div><div className="tf-invitation-actions"><button className="tf-secondary-button tf-small-button" onClick={() => void handleInvitation(invitation.id, "decline")} disabled={invitationActionId === invitation.id}>Decline</button><button className="tf-primary-button tf-small-button" onClick={() => void handleInvitation(invitation.id, "accept")} disabled={invitationActionId === invitation.id}>{invitationActionId === invitation.id ? "Saving…" : "Accept"}</button></div></article>)}</div>}
+                {invitations.length === 0 ? <div className="tf-empty-state"><span className="tf-empty-icon"><Mail size={20} /></span><strong>No pending invitations</strong><p>You’ll see new project invitations here.</p></div> : <div className="tf-invitation-list">{invitations.map((invitation) => <article className="tf-invitation-row" key={invitation.id}><span className="tf-project-mark"><FolderKanban size={16} /></span><div className="tf-invitation-copy"><strong>{invitation.title}</strong><p>{invitation.message?.trim() || `${invitation.invitedBy.name} invited you to join ${invitation.project.name}.`}</p><small>{invitation.project.name} · Invited by {invitation.invitedBy.name} · Role: <b>{invitation.role.toLowerCase()}</b> · Expires {formatDate(invitation.expiresAt)}</small></div><div className="tf-invitation-actions"><button className="tf-secondary-button tf-small-button" onClick={() => void handleInvitation(invitation.id, "decline")} disabled={invitationActionId === invitation.id}>Decline</button><button className="tf-primary-button tf-small-button" onClick={() => void handleInvitation(invitation.id, "accept")} disabled={invitationActionId === invitation.id}>{invitationActionId === invitation.id ? "Saving…" : "Accept"}</button></div></article>)}</div>}
               </section>
             )}
 
@@ -1365,6 +1447,23 @@ export default function DashboardPage() {
           currentUserId={user.id}
           currentUser={user}
           onClose={() => setDiscussionTask(null)}
+        />
+      )}
+
+      {inviteDialog && (
+        <InviteMemberDialog
+          key={`${inviteDialog.project.id}-${inviteDialog.selectedUser?.id ?? inviteDialog.initialQuery ?? "search"}`}
+          project={inviteDialog.project}
+          currentUserRole={
+            inviteDialog.project.members.find((member) => member.user.id === user?.id)?.role === "ADMIN"
+              ? "ADMIN"
+              : "OWNER"
+          }
+          initialQuery={inviteDialog.initialQuery}
+          initialUser={inviteDialog.selectedUser}
+          onSearch={searchWorkspaceUsers}
+          onSubmit={handleSendProjectInvitation}
+          onClose={() => setInviteDialog(null)}
         />
       )}
     </main>
