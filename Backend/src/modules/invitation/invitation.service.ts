@@ -1,5 +1,6 @@
 import {
   ProjectRole,
+  ProjectStatus,
   NotificationType,
   InvitationStatus,
 } from "../../../generated/prisma/enums";
@@ -89,7 +90,7 @@ export const createInvitation = async (
         );
       }
 
-      if (currentMember.project.status !== "ACTIVE") {
+      if (currentMember.project.status !== ProjectStatus.ACTIVE) {
         throw new InvitationServiceError(
           "Invitations cannot be sent to a completed or archived project",
           409,
