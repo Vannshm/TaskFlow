@@ -1,202 +1,171 @@
 import type { RequestHandler } from "express";
-import { comment, getComment, updateComment, deleteComment } from "./comment.service";
+import {
+  comment,
+  getComment,
+  updateComment,
+  deleteComment,
+} from "./comment.service";
 
-export const Comment: RequestHandler = async (req,res,next) =>{
-  try{
+const MAX_COMMENT_LENGTH = 5000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function isRequestBody(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function validateContent(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  if (!normalized || normalized.length > MAX_COMMENT_LENGTH) return null;
+  return normalized;
+}
+
+export const Comment: RequestHandler = async (req, res, next) => {
+  try {
     const userId = req.userId;
-
     if (!userId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized",
-      });
+      return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    // 2. Validate task ID.
     const { taskId } = req.params;
+    if (!taskId?.trim() || !UUID_PATTERN.test(taskId)) {
+      return res.status(400).json({ success: false, message: "Invalid task ID" });
+    }
 
-    if (typeof taskId !== "string" || !taskId.trim()) {
+    if (!isRequestBody(req.body)) {
+      return res.status(400).json({ success: false, message: "Invalid request body" });
+    }
+
+    const content = validateContent(req.body.content);
+    if (!content) {
       return res.status(400).json({
         success: false,
-        message: "Invalid Task ID",
+        message: `Comment text is required and must be no longer than ${MAX_COMMENT_LENGTH} characters`,
       });
     }
 
-    // 3. Validate request body.
+    const parentId = req.body.parentId;
     if (
-      !req.body ||
-      typeof req.body !== "object" ||
-      Array.isArray(req.body)
+      parentId !== undefined &&
+      parentId !== null &&
+      (typeof parentId !== "string" || !UUID_PATTERN.test(parentId.trim()))
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid request body",
+        message: "Invalid parent comment ID",
       });
     }
 
-    const { content } = req.body;
+    const createdComment = await comment(
+      userId,
+      taskId,
+      content,
+      typeof parentId === "string" ? parentId.trim() : null,
+    );
 
-     if (typeof content !== "string" || !content.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "content should not be empty",
-      });
-    }
-
-    const createComment = await comment(userId,taskId,content);
-    
     return res.status(201).json({
       success: true,
-      message: "Comment added Sucessfully!",
-      data: createComment
-    })
-
-  }catch(err){
-    next(err);
+      message: parentId ? "Reply added successfully" : "Comment added successfully",
+      data: createdComment,
+    });
+  } catch (error) {
+    next(error);
   }
-}
+};
 
-export const GetComment: RequestHandler = async (req,res,next) => {
-  try{
-
-     const userId = req.userId;
-
+export const GetComment: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = req.userId;
     if (!userId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized",
-      });
+      return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    // 2. Validate task ID.
     const { taskId } = req.params;
-
-    if (typeof taskId !== "string" || !taskId.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Task ID",
-      });
+    if (!taskId?.trim() || !UUID_PATTERN.test(taskId)) {
+      return res.status(400).json({ success: false, message: "Invalid task ID" });
     }
 
-    const get = await getComment(userId,taskId);
-
+    const comments = await getComment(userId, taskId);
     return res.status(200).json({
       success: true,
-      message: "Comments Fetched Sucessfully",
-      data: get
-    })
-
-  }catch(err){
-    next(err);
+      message: "Comments fetched successfully",
+      data: comments,
+    });
+  } catch (error) {
+    next(error);
   }
-}
+};
 
-export const UpdateComment: RequestHandler = async (req,res,next) => {
-  try{
-
-     const userId = req.userId;
-
+export const UpdateComment: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = req.userId;
     if (!userId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized",
-      });
+      return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    // 2. Validate task ID.
-    const { taskId } = req.params;
-
-    if (typeof taskId !== "string" || !taskId.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Task ID",
-      });
-    }
-
-    const { commentId } = req.params;
-
-    if (typeof commentId !== "string" || !commentId.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Comment ID",
-      });
-    }
-
-     if (
-      !req.body ||
-      typeof req.body !== "object" ||
-      Array.isArray(req.body)
+    const { taskId, commentId } = req.params;
+    if (
+      !taskId?.trim() ||
+      !commentId?.trim() ||
+      !UUID_PATTERN.test(taskId) ||
+      !UUID_PATTERN.test(commentId)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid request body",
+        message: "Invalid task or comment ID",
       });
     }
 
-    const { content } = req.body;
+    if (!isRequestBody(req.body)) {
+      return res.status(400).json({ success: false, message: "Invalid request body" });
+    }
 
-     if (typeof content !== "string" || !content.trim()) {
+    const content = validateContent(req.body.content);
+    if (!content) {
       return res.status(400).json({
         success: false,
-        message: "content should not be empty",
+        message: `Comment text is required and must be no longer than ${MAX_COMMENT_LENGTH} characters`,
       });
     }
 
-    const updatedComment = await  updateComment(userId,taskId,commentId,content);
-
-    return res.status(201).json({
-      success: true,
-      message: "Comment Updated Sucessfully",
-      data: updatedComment
-    })
-
-
-  }catch(err){
-    next(err);
-  }
-}
-
-export const DeleteComment: RequestHandler = async (req,res,next) => {
-  try{
-
-       const userId = req.userId;
-
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized",
-      });
-    }
-
-    // 2. Validate task ID.
-    const { taskId } = req.params;
-
-    if (typeof taskId !== "string" || !taskId.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Task ID",
-      });
-    }
-
-    const { commentId } = req.params;
-
-    if (typeof commentId !== "string" || !commentId.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Comment ID",
-      });
-    }
-
-    const delCom = await deleteComment(userId,taskId,commentId);
-
+    const updatedComment = await updateComment(userId, taskId, commentId, content);
     return res.status(200).json({
       success: true,
-      message: "Comment Deleted Sucessfully",
-      data: delCom
-    })
-
-  }catch(err){
-    next(err);
+      message: "Comment updated successfully",
+      data: updatedComment,
+    });
+  } catch (error) {
+    next(error);
   }
-}
+};
+
+export const DeleteComment: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
+
+    const { taskId, commentId } = req.params;
+    if (
+      !taskId?.trim() ||
+      !commentId?.trim() ||
+      !UUID_PATTERN.test(taskId) ||
+      !UUID_PATTERN.test(commentId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task or comment ID",
+      });
+    }
+
+    const deletedComment = await deleteComment(userId, taskId, commentId);
+    return res.status(200).json({
+      success: true,
+      message: "Comment deleted successfully",
+      data: deletedComment,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

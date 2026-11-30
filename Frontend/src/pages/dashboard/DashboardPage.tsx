@@ -18,6 +18,7 @@ import {
   ListTodo,
   LogOut,
   Mail,
+  MessageSquare,
   Menu,
   Plus,
   RefreshCw,
@@ -36,6 +37,7 @@ import { formatDate, statusLabel } from "../projects/projectUtils";
 import ProjectDetailsPage from "../project-details/ProjectDetailsPage";
 import ProfilePage from "../profile/ProfilePage";
 import SettingsPage, { type WorkspacePreferences } from "../settings/SettingsPage";
+import TaskCommentsDialog from "../../components/TaskCommentsDialog";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
@@ -261,6 +263,11 @@ export default function DashboardPage() {
   const [taskFormError, setTaskFormError] = useState("");
   const [pageNotice, setPageNotice] = useState("");
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
+  const [discussionTask, setDiscussionTask] = useState<{
+    id: string;
+    title: string;
+    projectName: string;
+  } | null>(null);
   const [invitationActionId, setInvitationActionId] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -1073,6 +1080,11 @@ export default function DashboardPage() {
                   onOpenActivity={() => openView("activity")}
                   onOpenNotifications={() => openView("notifications")}
                   onOpenInvitations={() => openView("invitations")}
+                  onOpenTaskDiscussion={(task) => setDiscussionTask({
+                    id: task.id,
+                    title: task.title,
+                    projectName: task.project.name,
+                  })}
                 />
               ) : (
                 <section className="tf-panel tf-full-panel tf-project-not-found">
@@ -1132,6 +1144,14 @@ export default function DashboardPage() {
                           <span className={`tf-status-pill task-${task.status.toLowerCase()}`}>{statusLabel(task.status)}</span>
                           <span className={`tf-priority-label ${task.priority.toLowerCase()}`}>{priorityLabel(task.priority)}</span>
                           <span className="tf-task-due">{task.dueDate ? <><CalendarDays size={13} /> {formatDate(task.dueDate)}</> : "No due date"}</span>
+                          <button
+                            type="button"
+                            className="tf-task-discuss-button"
+                            onClick={() => setDiscussionTask({ id: task.id, title: task.title, projectName: task.project.name })}
+                            aria-label={`Open discussion for ${task.title}`}
+                          >
+                            <MessageSquare size={13} /> Discuss
+                          </button>
                           {task.status !== "COMPLETED" && canCompleteProjectTask(task) && (
                             <button className="tf-complete-button" onClick={() => void handleCompleteTask(task.id)} disabled={completingTaskId === task.id}>
                               {completingTaskId === task.id ? "Saving…" : <><Check size={13} /> Complete</>}
@@ -1153,6 +1173,14 @@ export default function DashboardPage() {
                           <span className={`tf-status-pill task-${task.status.toLowerCase()}`}>{statusLabel(task.status)}</span>
                           <span className={`tf-priority-label ${task.priority.toLowerCase()}`}>{priorityLabel(task.priority)}</span>
                           <span className="tf-task-due">{task.dueDate ? <><CalendarDays size={13} /> {formatDate(task.dueDate)}</> : "No due date"}</span>
+                          <button
+                            type="button"
+                            className="tf-task-discuss-button"
+                            onClick={() => setDiscussionTask({ id: task.id, title: task.title, projectName: task.project.name })}
+                            aria-label={`Open discussion for ${task.title}`}
+                          >
+                            <MessageSquare size={13} /> Discuss
+                          </button>
                           {task.status !== "COMPLETED" && <button className="tf-complete-button" onClick={() => void handleCompleteTask(task.id)} disabled={completingTaskId === task.id}>{completingTaskId === task.id ? "Saving…" : <><Check size={13} /> Complete</>}</button>}
                         </article>
                       ))}
@@ -1327,6 +1355,17 @@ export default function DashboardPage() {
             <div className="tf-modal-actions"><button type="button" className="tf-secondary-button" onClick={closeCreateModal} disabled={creatingProject}>Cancel</button><button type="submit" className="tf-primary-button" disabled={creatingProject}>{creatingProject ? "Creating…" : <><Plus size={15} /> Create project</>}</button></div>
           </form>
         </div>
+      )}
+
+      {discussionTask && user && (
+        <TaskCommentsDialog
+          taskId={discussionTask.id}
+          taskTitle={discussionTask.title}
+          projectName={discussionTask.projectName}
+          currentUserId={user.id}
+          currentUser={user}
+          onClose={() => setDiscussionTask(null)}
+        />
       )}
     </main>
   );
