@@ -9,6 +9,8 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // Neon pooled URLs are for application traffic. Prisma migrations need
+    // a direct (unpooled) connection to preserve PostgreSQL session semantics.
+    url: env("DATABASE_URL_UNPOOLED"),
   },
 });
