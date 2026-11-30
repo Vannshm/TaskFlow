@@ -385,6 +385,7 @@ export default function DashboardPage() {
     }
 
     let cancelled = false;
+    setProjectMilestones([]);
     apiRequest<ProjectMilestone[]>(`/milestone/projects/${projectId}`)
       .then((items) => {
         if (!cancelled) setProjectMilestones(items);
@@ -406,6 +407,8 @@ export default function DashboardPage() {
     }
 
     let cancelled = false;
+    setTaskMilestones([]);
+    setTaskMilestoneId("");
     apiRequest<ProjectMilestone[]>(`/milestone/projects/${taskProjectId}`)
       .then((items) => {
         if (!cancelled) setTaskMilestones(items);
