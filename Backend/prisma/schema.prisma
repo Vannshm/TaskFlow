@@ -106,6 +106,9 @@ model User {
 
   // Activities performed by this user
   activityLogs ActivityLog[] @relation("ActivityActor")
+
+  // Project milestones created by this user
+  createdMilestones ProjectMilestone[] @relation("MilestoneCreator")
 }
 
 // ==========================================
@@ -131,6 +134,8 @@ model Project {
   tasks Task[]
 
   invitations Invitation[]
+
+  milestones ProjectMilestone[]
 
   notifications Notification[] @relation("ProjectNotifications")
 
@@ -174,6 +179,7 @@ model Task {
   projectId    String  @db.Uuid
   createdById  String  @db.Uuid
   assignedToId String? @db.Uuid
+  milestoneId  String? @db.Uuid
 
   status   TaskStatus   @default(TODO)
   priority TaskPriority @default(MEDIUM)
@@ -188,6 +194,7 @@ model Task {
 
   createdBy User @relation("TaskCreator", fields: [createdById],references: [id], onDelete: Restrict )
   assignedTo User? @relation( "TaskAssignee",fields: [assignedToId], references: [id], onDelete: SetNull )
+  milestone ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
 
   comments Comment[]
 
@@ -197,7 +204,26 @@ model Task {
   @@index([projectId, priority])
   @@index([assignedToId, status])
   @@index([projectId, position])
+  @@index([projectId, milestoneId])
   @@index([dueDate])
+}
+
+model ProjectMilestone {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @db.Uuid
+  createdById String   @db.Uuid
+  name        String   @db.VarChar(100)
+  description String?  @db.Text
+  position    Int      @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User    @relation("MilestoneCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  tasks     Task[]
+
+  @@index([projectId, position])
 }
 
 // ==========================================
