@@ -5,7 +5,6 @@ import {
   CornerUpLeft,
   Edit3,
   MessageSquare,
-  MoreHorizontal,
   Send,
   Trash2,
   X,
@@ -13,7 +12,7 @@ import {
 import { Avatar, type User } from "../pages/projects/Projects";
 import "./TaskCommentsDialog.css";
 
-interface CommentAuthor extends Pick<User, "id" | "name" | "email" | "avatarUrl"> {}
+type CommentAuthor = Pick<User, "id" | "name" | "email" | "avatarUrl">;
 
 interface TaskComment {
   id: string;
@@ -23,7 +22,7 @@ interface TaskComment {
   createdAt: string;
   updatedAt: string;
   author: CommentAuthor;
-  replies: TaskComment[];
+  replies?: TaskComment[];
 }
 
 interface ApiResponse<T> {
@@ -139,7 +138,7 @@ export default function TaskCommentsDialog({
   }, [onClose, saving]);
 
   const totalComments = comments.reduce(
-    (total, item) => total + 1 + item.replies.length,
+    (total, item) => total + 1 + (item.replies?.length ?? 0),
     0,
   );
 
@@ -206,7 +205,7 @@ export default function TaskCommentsDialog({
   };
 
   const handleDelete = async (item: TaskComment) => {
-    const hasReplies = item.replies.length > 0;
+    const hasReplies = (item.replies?.length ?? 0) > 0;
     const confirmation = hasReplies
       ? "Delete this comment and all replies in this thread? This cannot be undone."
       : "Delete this comment? This cannot be undone.";
@@ -327,7 +326,7 @@ export default function TaskCommentsDialog({
 
           {!isReply && item.replies.length > 0 && (
             <div className="tf-comment-replies">
-              {item.replies.map((reply) => renderComment(reply, true))}
+              {(item.replies ?? []).map((reply) => renderComment(reply, true))}
             </div>
           )}
 
