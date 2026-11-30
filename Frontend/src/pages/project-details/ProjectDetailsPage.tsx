@@ -417,9 +417,13 @@ export default function ProjectDetailsPage({
               <div className="tf-project-journey-scroll" aria-label="Project task completion timeline">
                 <div className="tf-project-journey-canvas" style={{ width: journeyCanvasWidth }}>
                   <svg className="tf-project-journey-svg" width={journeyCanvasWidth} height="300" viewBox={`0 0 ${journeyCanvasWidth} 300`} role="img" aria-label="Curved timeline connecting completed project tasks">
-                    <path d={journeyPath} className="tf-project-journey-path" />
-                    {journeyPoints.map((point) => (
-                      <g key={point.event.id}>
+                    <path d={journeyPath} pathLength={1} className="tf-project-journey-path" />
+                    {journeyPoints.map((point, index) => (
+                      <g
+                        key={point.event.id}
+                        className="tf-project-journey-node"
+                        style={{ animationDelay: `${Math.min(index * 115, 1265)}ms` }}
+                      >
                         <circle cx={point.x} cy={point.y} r="17" className="tf-project-journey-node-ring" />
                         <circle cx={point.x} cy={point.y} r="5" className="tf-project-journey-node-core" />
                       </g>
@@ -430,7 +434,15 @@ export default function ProjectDetailsPage({
                     const taskTitle = point.event.metadata?.taskTitle?.trim() || "Completed a task";
                     const milestoneName = point.event.metadata?.milestoneName?.trim();
                     return (
-                      <article className="tf-project-journey-card" key={point.event.id} style={{ left: point.x, top: point.cardTop }}>
+                      <article
+                        className="tf-project-journey-card"
+                        key={point.event.id}
+                        style={{
+                          left: point.x,
+                          top: point.cardTop,
+                          animationDelay: `${Math.min(index * 115 + 180, 1445)}ms`,
+                        }}
+                      >
                         <div className="tf-project-journey-card-person">
                           <span className="tf-project-journey-avatar" aria-hidden="true">{actorName.charAt(0).toUpperCase()}</span>
                           <strong>{actorName}</strong>
