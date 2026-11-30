@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import logo from "../../assets/taskflow-logo.png";
 import "./DashboardPage.css";
-import Projects, { Avatar, type Project, type ProjectTask as ProjectWorkspaceTask, type ProjectUpdatePayload, type User } from "../projects/Projects";
+import Projects, { Avatar, type Project, type ProjectMilestone, type ProjectTask as ProjectWorkspaceTask, type ProjectUpdatePayload, type User } from "../projects/Projects";
 import { formatDate, statusLabel } from "../projects/projectUtils";
 import ProjectDetailsPage from "../project-details/ProjectDetailsPage";
 import ProfilePage from "../profile/ProfilePage";
@@ -232,6 +232,8 @@ export default function DashboardPage() {
   // "projectTasks" contains every task in every project the user belongs to.
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
+  const [projectMilestones, setProjectMilestones] = useState<ProjectMilestone[]>([]);
+  const [taskMilestones, setTaskMilestones] = useState<ProjectMilestone[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -267,6 +269,7 @@ export default function DashboardPage() {
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [taskProjectId, setTaskProjectId] = useState("");
+  const [taskMilestoneId, setTaskMilestoneId] = useState("");
   const [taskPriority, setTaskPriority] = useState<Task["priority"]>("MEDIUM");
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskAssigneeId, setTaskAssigneeId] = useState("");
@@ -374,6 +377,50 @@ export default function DashboardPage() {
     const timer = window.setTimeout(() => void loadDashboard(), 0);
     return () => window.clearTimeout(timer);
   }, [loadDashboard]);
+
+  useEffect(() => {
+    if (!projectId || view !== "project") {
+      setProjectMilestones([]);
+      return;
+    }
+
+    let cancelled = false;
+    setProjectMilestones([]);
+    apiRequest<ProjectMilestone[]>(`/milestone/projects/${projectId}`)
+      .then((items) => {
+        if (!cancelled) setProjectMilestones(items);
+      })
+      .catch(() => {
+        if (!cancelled) setProjectMilestones([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, view]);
+
+  useEffect(() => {
+    if (!showCreateTask || !taskProjectId) {
+      setTaskMilestones([]);
+      setTaskMilestoneId("");
+      return;
+    }
+
+    let cancelled = false;
+    setTaskMilestones([]);
+    setTaskMilestoneId("");
+    apiRequest<ProjectMilestone[]>(`/milestone/projects/${taskProjectId}`)
+      .then((items) => {
+        if (!cancelled) setTaskMilestones(items);
+      })
+      .catch(() => {
+        if (!cancelled) setTaskMilestones([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showCreateTask, taskProjectId]);
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
@@ -594,6 +641,7 @@ export default function DashboardPage() {
     setTaskPriority("MEDIUM");
     setTaskDueDate("");
     setTaskAssigneeId(user?.id || "");
+    setTaskMilestoneId("");
     setTaskFormError("");
     setShowCreateTask(true);
   };
@@ -636,6 +684,7 @@ export default function DashboardPage() {
           assignedToId: taskAssigneeId || null,
           priority: taskPriority,
           dueDate: taskDueDate ? new Date(`${taskDueDate}T00:00:00.000Z`).toISOString() : null,
+          milestoneId: taskMilestoneId || null,
         }),
       });
 
@@ -1153,6 +1202,8 @@ export default function DashboardPage() {
                   tasks={selectedProjectTasks}
                   currentUserId={user?.id || ""}
                   canCreateTask={Boolean(canCreateTaskInSelectedProject)}
+                  milestones={projectMilestones}
+                  canManageMilestones={Boolean(canCreateTaskInSelectedProject)}
                   activities={activities}
                   unreadNotifications={unreadNotifications}
                   pendingInvitations={invitations.length}
@@ -1162,6 +1213,53 @@ export default function DashboardPage() {
                   onOpenNotifications={() => openView("notifications")}
                   onOpenInvitations={() => openView("invitations")}
                   onInviteMember={() => openProjectInviteDialog(undefined, "")}
+                  onCreateMilestone={async (payload) => {
+                    await apiRequest(`/milestone/projects/${selectedProject.id}`, {
+                      method: "POST",
+                      body: JSON.stringify(payload),
+                    });
+                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}`);
+                    setProjectMilestones(items);
+                    setPageNotice("Milestone created successfully.");
+                  }}
+                  onUpdateMilestone={async (milestoneId, payload) => {
+                    await apiRequest(`/milestone/projects/${selectedProject.id}/${milestoneId}`, {
+                      method: "PATCH",
+                      body: JSON.stringify(payload),
+                    });
+                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}`);
+                    setProjectMilestones(items);
+                    setPageNotice("Milestone updated successfully.");
+                  }}
+                  onDeleteMilestone={async (milestoneId) => {
+                    await apiRequest(`/milestone/projects/${selectedProject.id}/${milestoneId}`, {
+                      method: "DELETE",
+                    });
+                    setProjectTasks((current) => current.map((task) => task.milestoneId === milestoneId
+                      ? { ...task, milestoneId: null, milestone: null }
+                      : task));
+                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}`);
+                    setProjectMilestones(items);
+                    setPageNotice("Milestone deleted. Its tasks are still in the project.");
+                  }}
+                  onReorderMilestones={async (orderedIds) => {
+                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}/reorder`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ orderedIds }),
+                    });
+                    setProjectMilestones(items);
+                  }}
+                  onAssignTaskMilestone={async (taskId, milestoneId) => {
+                    const updated = await apiRequest<Pick<ProjectTask, "milestoneId" | "milestone">>(`/tasks/${taskId}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ milestoneId }),
+                    });
+                    setProjectTasks((current) => current.map((task) => task.id === taskId
+                      ? { ...task, milestoneId: updated.milestoneId, milestone: updated.milestone }
+                      : task));
+                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}`);
+                    setProjectMilestones(items);
+                  }}
                   onOpenTaskDiscussion={(task) => setDiscussionTask({
                     id: task.id,
                     title: task.title,
@@ -1352,6 +1450,7 @@ export default function DashboardPage() {
                       onChange={(event) => {
                         setTaskProjectId(event.target.value);
                         setTaskAssigneeId(user?.id || "");
+                        setTaskMilestoneId("");
                       }}
                       required
                     >
@@ -1399,6 +1498,21 @@ export default function DashboardPage() {
                       ))}
                     </select>
                     <small className="tf-task-field-hint">Only members of the selected project can be assigned.</small>
+                  </div>
+
+                  <div className="tf-task-field">
+                    <label htmlFor="task-milestone">Milestone <span>Optional</span></label>
+                    <select
+                      id="task-milestone"
+                      value={taskMilestoneId}
+                      onChange={(event) => setTaskMilestoneId(event.target.value)}
+                    >
+                      <option value="">No milestone</option>
+                      {taskMilestones.map((milestone) => (
+                        <option key={milestone.id} value={milestone.id}>{milestone.name}</option>
+                      ))}
+                    </select>
+                    <small className="tf-task-field-hint">Place this task in a project stage. You can change it later.</small>
                   </div>
 
                   <div className="tf-task-field">

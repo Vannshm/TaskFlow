@@ -26,6 +26,7 @@ type CreateTaskInput = {
   assignedToId?: string | null;
   priority?: TaskPriority;
   dueDate?: Date | null;
+  milestoneId?: string | null;
 };
 
 type UpdateTaskInput = {
@@ -35,6 +36,7 @@ type UpdateTaskInput = {
   priority?: TaskPriority;
   dueDate?: Date | null;
   assignedToId?: string | null;
+  milestoneId?: string | null;
 };
 
 export const createTask = async (
@@ -42,7 +44,7 @@ export const createTask = async (
   projectId: string,
   input: CreateTaskInput,
 ) => {
-  const { title, description, assignedToId, priority, dueDate } = input;
+  const { title, description, assignedToId, priority, dueDate, milestoneId } = input;
 
   const normalisedTitle = title.trim();
 
@@ -109,6 +111,22 @@ export const createTask = async (
   }
 
   const normalisedAssigneeId = assignedToId?.trim() || null;
+  const normalizedMilestoneId = milestoneId?.trim() || null;
+
+  if (normalizedMilestoneId) {
+    const milestone = await prisma.projectMilestone.findFirst({
+      where: { id: normalizedMilestoneId, projectId },
+      select: { id: true },
+    });
+
+    if (!milestone) {
+      throw new TaskServiceError(
+        "Milestone must belong to this project",
+        400,
+        "INVALID_MILESTONE",
+      );
+    }
+  }
 
   if (normalisedAssigneeId) {
     const assignee = await prisma.projectMember.findUnique({
@@ -152,6 +170,7 @@ export const createTask = async (
       assignedToId: normalisedAssigneeId,
       priority: priority ?? TaskPriority.MEDIUM,
       dueDate: dueDate ?? null,
+      milestoneId: normalizedMilestoneId,
       position: nextPosition,
     },
     select: {
@@ -162,6 +181,10 @@ export const createTask = async (
       priority: true,
       dueDate: true,
       position: true,
+      milestoneId: true,
+      milestone: {
+        select: { id: true, name: true },
+      },
       createdAt: true,
       updatedAt: true,
       project: {
@@ -198,6 +221,8 @@ export const createTask = async (
   metadata: {
     taskTitle: task.title,
     assignedTo: task.assignedTo?.name ?? null,
+    milestoneId: task.milestoneId,
+    milestoneName: task.milestone?.name ?? null,
   },
 });
 
@@ -245,6 +270,10 @@ export const getProjectTasks = async (userId: string, projectId: string) => {
       priority: true,
       dueDate: true,
       position: true,
+      milestoneId: true,
+      milestone: {
+        select: { id: true, name: true },
+      },
       createdAt: true,
       updatedAt: true,
       createdBy: {
@@ -300,6 +329,10 @@ export const getTasks = async (userId: string) => {
       priority: true,
       dueDate: true,
       position: true,
+      milestoneId: true,
+      milestone: {
+        select: { id: true, name: true },
+      },
       createdAt: true,
       updatedAt: true,
       project: {
@@ -351,6 +384,10 @@ export const getTaskById = async (userId: string, taskId: string) => {
       priority: true,
       dueDate: true,
       position: true,
+      milestoneId: true,
+      milestone: {
+        select: { id: true, name: true },
+      },
       createdAt: true,
       updatedAt: true,
       project: {
@@ -403,6 +440,10 @@ export const updateTask = async (
         projectId: true,
         createdById: true,
         assignedToId: true,
+        milestoneId: true,
+        milestone: {
+          select: { id: true, name: true },
+        },
         title: true,
         description: true,
         status: true,
@@ -516,6 +557,28 @@ export const updateTask = async (
       data.assignedToId = input.assignedToId;
     }
 
+    if (input.milestoneId !== undefined) {
+      if (input.milestoneId !== null) {
+        const milestone = await tx.projectMilestone.findFirst({
+          where: {
+            id: input.milestoneId,
+            projectId: task.projectId,
+          },
+          select: { id: true },
+        });
+
+        if (!milestone) {
+          throw new TaskServiceError(
+            "Milestone must belong to this project",
+            400,
+            "INVALID_MILESTONE",
+          );
+        }
+      }
+
+      data.milestoneId = input.milestoneId;
+    }
+
     // 6. Update and return the task.
     const updatedTask = await tx.task.update({
       where: {
@@ -530,6 +593,10 @@ export const updateTask = async (
         priority: true,
         dueDate: true,
         position: true,
+        milestoneId: true,
+        milestone: {
+          select: { id: true, name: true },
+        },
         createdAt: true,
         updatedAt: true,
 
@@ -564,13 +631,18 @@ export const updateTask = async (
     const statusTransition =
       input.status !== undefined && input.status !== task.status;
 
+    const milestoneTransition =
+      input.milestoneId !== undefined &&
+      input.milestoneId !== task.milestoneId;
     const action = completionTransition
       ? "TASK_COMPLETED"
       : reopeningTransition
         ? "TASK_REOPENED"
-        : statusTransition
-          ? "TASK_STATUS_CHANGED"
-          : "TASK_UPDATED";
+        : milestoneTransition
+          ? "TASK_MILESTONE_CHANGED"
+          : statusTransition
+            ? "TASK_STATUS_CHANGED"
+            : "TASK_UPDATED";
 
     await tx.activityLog.create({
       data: {
@@ -584,6 +656,10 @@ export const updateTask = async (
           taskDescription: updatedTask.description,
           assignedToId: updatedTask.assignedTo?.id ?? null,
           assignedToName: updatedTask.assignedTo?.name ?? null,
+          milestoneId: updatedTask.milestoneId,
+          milestoneName: updatedTask.milestone?.name ?? null,
+          previousMilestoneId: task.milestoneId,
+          previousMilestoneName: task.milestone?.name ?? null,
           previousStatus: task.status,
           status: updatedTask.status,
           changedFields: Object.keys(input),

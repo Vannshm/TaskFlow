@@ -1,21 +1,29 @@
 import { useState } from "react";
+import type { FormEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Bell,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock3,
+  Flag,
   ListTodo,
   Mail,
   MessageSquare,
   Plus,
+  Pencil,
   ShieldCheck,
+  Trash2,
+  X,
   Users,
   UserPlus,
 } from "lucide-react";
 import {
   Avatar,
   type Project,
+  type ProjectMilestone,
   type ProjectTask,
 } from "../projects/Projects";
 import { formatDate, statusLabel } from "../projects/projectUtils";
@@ -32,8 +40,10 @@ interface ProjectWorkspaceActivity {
 interface ProjectDetailsPageProps {
   project: Project;
   tasks: ProjectTask[];
+  milestones: ProjectMilestone[];
   currentUserId: string;
   canCreateTask: boolean;
+  canManageMilestones: boolean;
   activities: ProjectWorkspaceActivity[];
   unreadNotifications: number;
   pendingInvitations: number;
@@ -44,16 +54,23 @@ interface ProjectDetailsPageProps {
   onOpenInvitations: () => void;
   onInviteMember: () => void;
   onOpenTaskDiscussion: (task: ProjectTask) => void;
+  onCreateMilestone: (payload: { name: string; description: string }) => Promise<void>;
+  onUpdateMilestone: (milestoneId: string, payload: { name: string; description: string }) => Promise<void>;
+  onDeleteMilestone: (milestoneId: string) => Promise<void>;
+  onReorderMilestones: (orderedIds: string[]) => Promise<void>;
+  onAssignTaskMilestone: (taskId: string, milestoneId: string | null) => Promise<void>;
 }
 
-type DetailsTab = "overview" | "tasks" | "members";
+type DetailsTab = "overview" | "tasks" | "milestones" | "members";
 type TaskStatusFilter = "ALL" | ProjectTask["status"];
 
 export default function ProjectDetailsPage({
   project,
   tasks,
+  milestones,
   currentUserId,
   canCreateTask,
+  canManageMilestones,
   activities,
   unreadNotifications,
   pendingInvitations,
@@ -64,9 +81,94 @@ export default function ProjectDetailsPage({
   onOpenInvitations,
   onInviteMember,
   onOpenTaskDiscussion,
+  onCreateMilestone,
+  onUpdateMilestone,
+  onDeleteMilestone,
+  onReorderMilestones,
+  onAssignTaskMilestone,
 }: ProjectDetailsPageProps) {
   const [activeTab, setActiveTab] = useState<DetailsTab>("overview");
   const [taskStatusFilter, setTaskStatusFilter] = useState<TaskStatusFilter>("ALL");
+  const [showMilestoneForm, setShowMilestoneForm] = useState(false);
+  const [editingMilestone, setEditingMilestone] = useState<ProjectMilestone | null>(null);
+  const [milestoneName, setMilestoneName] = useState("");
+  const [milestoneDescription, setMilestoneDescription] = useState("");
+  const [milestoneError, setMilestoneError] = useState("");
+  const [savingMilestone, setSavingMilestone] = useState(false);
+  const [milestoneActionId, setMilestoneActionId] = useState<string | null>(null);
+
+  const openMilestoneForm = (milestone?: ProjectMilestone) => {
+    setEditingMilestone(milestone ?? null);
+    setMilestoneName(milestone?.name ?? "");
+    setMilestoneDescription(milestone?.description ?? "");
+    setMilestoneError("");
+    setShowMilestoneForm(true);
+  };
+
+  const closeMilestoneForm = () => {
+    if (savingMilestone) return;
+    setShowMilestoneForm(false);
+    setEditingMilestone(null);
+    setMilestoneError("");
+  };
+
+  const submitMilestone = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedName = milestoneName.trim();
+    if (!normalizedName) {
+      setMilestoneError("Milestone name is required.");
+      return;
+    }
+    setSavingMilestone(true);
+    setMilestoneError("");
+    try {
+      const payload = { name: normalizedName, description: milestoneDescription.trim() };
+      if (editingMilestone) {
+        await onUpdateMilestone(editingMilestone.id, payload);
+      } else {
+        await onCreateMilestone(payload);
+      }
+      setShowMilestoneForm(false);
+      setEditingMilestone(null);
+      setMilestoneName("");
+      setMilestoneDescription("");
+    } catch (error) {
+      setMilestoneError(error instanceof Error ? error.message : "Could not save milestone.");
+    } finally {
+      setSavingMilestone(false);
+    }
+  };
+
+  const deleteMilestone = async (milestone: ProjectMilestone) => {
+    if (!window.confirm(`Delete "${milestone.name}"? Its tasks will remain in the project without a milestone.`)) return;
+    setMilestoneActionId(milestone.id);
+    try {
+      await onDeleteMilestone(milestone.id);
+    } catch (error) {
+      setMilestoneError(error instanceof Error ? error.message : "Could not delete milestone.");
+    } finally {
+      setMilestoneActionId(null);
+    }
+  };
+
+  const moveMilestone = async (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= milestones.length) return;
+    const next = [...milestones];
+    const currentMilestone = next[index];
+    const targetMilestone = next[targetIndex];
+    if (!currentMilestone || !targetMilestone) return;
+    next[index] = targetMilestone;
+    next[targetIndex] = currentMilestone;
+    setMilestoneActionId(currentMilestone.id);
+    try {
+      await onReorderMilestones(next.map((milestone) => milestone.id));
+    } catch (error) {
+      setMilestoneError(error instanceof Error ? error.message : "Could not reorder milestones.");
+    } finally {
+      setMilestoneActionId(null);
+    }
+  };
 
   const completed = tasks.filter((task) => task.status === "COMPLETED").length;
   const toDo = tasks.filter((task) => task.status === "TODO").length;
@@ -98,6 +200,22 @@ export default function ProjectDetailsPage({
             </small>
             {task.description?.trim() && (
               <p className="tf-project-work-task-description">{task.description}</p>
+            )}
+            {task.milestone && !canManageMilestones && (
+              <span className="tf-project-task-milestone-label"><Flag size={11} /> {task.milestone.name}</span>
+            )}
+            {canManageMilestones && (
+              <select
+                className="tf-task-milestone-select"
+                aria-label={`Milestone for ${task.title}`}
+                value={task.milestoneId ?? ""}
+                onChange={(event) => void onAssignTaskMilestone(task.id, event.target.value || null)}
+              >
+                <option value="">No milestone</option>
+                {milestones.map((milestone) => (
+                  <option key={milestone.id} value={milestone.id}>{milestone.name}</option>
+                ))}
+              </select>
             )}
           </div>
           <span className={`tf-status-pill task-${task.status.toLowerCase()}`}>{statusLabel(task.status)}</span>
@@ -149,6 +267,9 @@ export default function ProjectDetailsPage({
         </button>
         <button type="button" role="tab" aria-selected={activeTab === "tasks"} className={activeTab === "tasks" ? "active" : ""} onClick={() => setActiveTab("tasks")}>
           Tasks <span>{tasks.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={activeTab === "milestones"} className={activeTab === "milestones" ? "active" : ""} onClick={() => setActiveTab("milestones")}>
+          Milestones <span>{milestones.length}</span>
         </button>
         <button type="button" role="tab" aria-selected={activeTab === "members"} className={activeTab === "members" ? "active" : ""} onClick={() => setActiveTab("members")}>
           Members <span>{project.members.length}</span>
@@ -258,6 +379,77 @@ export default function ProjectDetailsPage({
             ))}
           </div>
           {renderTaskRows(visibleTasks)}
+        </section>
+      )}
+
+      {activeTab === "milestones" && (
+        <section className="tf-panel tf-project-milestones-panel">
+          <div className="tf-panel-heading">
+            <div>
+              <h2>Project milestones</h2>
+              <p>Organize work into clear stages and track each stage automatically.</p>
+            </div>
+            {canManageMilestones && (
+              <button className="tf-primary-button tf-small-button" type="button" onClick={() => openMilestoneForm()}>
+                <Plus size={14} /> Add milestone
+              </button>
+            )}
+          </div>
+
+          {showMilestoneForm && canManageMilestones && (
+            <form className="tf-milestone-form" onSubmit={submitMilestone}>
+              <div className="tf-milestone-form-heading">
+                <strong>{editingMilestone ? "Edit milestone" : "New milestone"}</strong>
+                <button type="button" className="tf-modal-close" aria-label="Close milestone form" onClick={closeMilestoneForm} disabled={savingMilestone}>
+                  <X size={15} />
+                </button>
+              </div>
+              <label htmlFor="tf-milestone-name">Name</label>
+              <input id="tf-milestone-name" value={milestoneName} onChange={(event) => setMilestoneName(event.target.value)} maxLength={100} placeholder="e.g. Backend development" required />
+              <label htmlFor="tf-milestone-description">Description <span>Optional</span></label>
+              <textarea id="tf-milestone-description" value={milestoneDescription} onChange={(event) => setMilestoneDescription(event.target.value)} maxLength={2000} rows={2} placeholder="What belongs in this stage?" />
+              {milestoneError && <p className="tf-form-error">{milestoneError}</p>}
+              <div className="tf-modal-actions">
+                <button type="button" className="tf-secondary-button" onClick={closeMilestoneForm} disabled={savingMilestone}>Cancel</button>
+                <button type="submit" className="tf-primary-button" disabled={savingMilestone}>{savingMilestone ? "Saving…" : editingMilestone ? "Save changes" : "Create milestone"}</button>
+              </div>
+            </form>
+          )}
+
+          {!showMilestoneForm && milestoneError && <p className="tf-form-error">{milestoneError}</p>}
+
+          {milestones.length === 0 ? (
+            <div className="tf-project-empty">
+              <Flag size={20} />
+              <strong>No milestones yet</strong>
+              <span>{canManageMilestones ? "Create stages such as Backend, Frontend, Testing and Deployment." : "Milestones created by project managers will appear here."}</span>
+            </div>
+          ) : (
+            <div className="tf-project-milestone-list">
+              {milestones.map((milestone, index) => (
+                <article className="tf-project-milestone-row" key={milestone.id}>
+                  <span className="tf-project-milestone-number">{String(index + 1).padStart(2, "0")}</span>
+                  <div className="tf-project-milestone-main">
+                    <div className="tf-project-milestone-title">
+                      <strong>{milestone.name}</strong>
+                      <span>{milestone.progress}%</span>
+                    </div>
+                    {milestone.description && <p>{milestone.description}</p>}
+                    <div className="tf-project-progress-track"><span style={{ width: `${milestone.progress}%` }} /></div>
+                    <small>{milestone.completedTaskCount} of {milestone.taskCount} tasks completed · Created by {milestone.createdBy.name}</small>
+                  </div>
+                  {canManageMilestones && (
+                    <div className="tf-project-milestone-actions">
+                      <button type="button" aria-label={`Move ${milestone.name} up`} title="Move up" disabled={index === 0 || milestoneActionId === milestone.id} onClick={() => void moveMilestone(index, -1)}><ChevronUp size={14} /></button>
+                      <button type="button" aria-label={`Move ${milestone.name} down`} title="Move down" disabled={index === milestones.length - 1 || milestoneActionId === milestone.id} onClick={() => void moveMilestone(index, 1)}><ChevronDown size={14} /></button>
+                      <button type="button" aria-label={`Edit ${milestone.name}`} title="Edit" onClick={() => openMilestoneForm(milestone)}><Pencil size={14} /></button>
+                      <button type="button" aria-label={`Delete ${milestone.name}`} title="Delete" className="danger" disabled={milestoneActionId === milestone.id} onClick={() => void deleteMilestone(milestone)}><Trash2 size={14} /></button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
