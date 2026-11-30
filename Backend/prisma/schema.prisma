@@ -209,7 +209,8 @@ model Comment {
   taskId   String  @db.Uuid
   authorId String  @db.Uuid
   parentId String? @db.Uuid
-  content  String  @db.Text
+  content   String    @db.Text
+  deletedAt DateTime? @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
