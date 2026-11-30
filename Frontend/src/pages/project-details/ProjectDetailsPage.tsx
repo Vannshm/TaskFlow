@@ -11,6 +11,7 @@ import {
   Plus,
   ShieldCheck,
   Users,
+  UserPlus,
 } from "lucide-react";
 import {
   Avatar,
@@ -41,6 +42,7 @@ interface ProjectDetailsPageProps {
   onOpenActivity: () => void;
   onOpenNotifications: () => void;
   onOpenInvitations: () => void;
+  onInviteMember: () => void;
   onOpenTaskDiscussion: (task: ProjectTask) => void;
 }
 
@@ -60,6 +62,7 @@ export default function ProjectDetailsPage({
   onOpenActivity,
   onOpenNotifications,
   onOpenInvitations,
+  onInviteMember,
   onOpenTaskDiscussion,
 }: ProjectDetailsPageProps) {
   const [activeTab, setActiveTab] = useState<DetailsTab>("overview");
@@ -127,6 +130,11 @@ export default function ProjectDetailsPage({
             </span>
           )}
           <span className="tf-project-role-pill">Updated {formatDate(project.updatedAt)}</span>
+          {(membership?.role === "OWNER" || membership?.role === "ADMIN") && project.status === "ACTIVE" && (
+            <button className="tf-secondary-button tf-small-button" type="button" onClick={onInviteMember}>
+              <UserPlus size={14} /> Invite member
+            </button>
+          )}
           {canCreateTask && project.status === "ACTIVE" && (
             <button className="tf-primary-button tf-small-button" type="button" onClick={onCreateTask}>
               <Plus size={14} /> New task
@@ -257,7 +265,14 @@ export default function ProjectDetailsPage({
         <section className="tf-panel tf-project-members-panel">
           <div className="tf-panel-heading">
             <div><h2>Project members</h2><p>People collaborating in this project</p></div>
-            <span className="tf-count-pill">{project.members.length} members</span>
+            <div className="tf-project-member-heading-actions">
+              <span className="tf-count-pill">{project.members.length} members</span>
+              {(membership?.role === "OWNER" || membership?.role === "ADMIN") && project.status === "ACTIVE" && (
+                <button className="tf-secondary-button tf-small-button" type="button" onClick={onInviteMember}>
+                  <UserPlus size={14} /> Invite
+                </button>
+              )}
+            </div>
           </div>
           {project.members.length === 0 ? (
             <div className="tf-project-empty"><Users size={18} /><strong>No members yet</strong><span>Members added to this project will appear here.</span></div>
