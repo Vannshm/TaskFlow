@@ -40,7 +40,7 @@ export default function InviteMemberDialog({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [role, setRole] = useState<InviteRole>("MEMBER");
-  const [title, setTitle] = useState(`Join ${project.name}`);
+  const [title, setTitle] = useState(`Join ${project.name}`.slice(0, 120));
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
