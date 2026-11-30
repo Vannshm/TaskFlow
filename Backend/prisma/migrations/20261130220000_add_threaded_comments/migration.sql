@@ -7,7 +7,8 @@ ADD COLUMN "deletedAt" TIMESTAMPTZ(3);
 CREATE INDEX "Comment_parentId_createdAt_idx"
 ON "Comment"("parentId", "createdAt");
 
--- Removing a root comment removes its replies as one discussion thread.
+-- Physical task deletion still removes its complete discussion; application-level
+-- comment deletion is soft so teammates' replies remain in the thread.
 ALTER TABLE "Comment"
 ADD CONSTRAINT "Comment_parentId_fkey"
 FOREIGN KEY ("parentId")
