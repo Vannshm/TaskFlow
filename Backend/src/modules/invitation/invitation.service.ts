@@ -21,6 +21,9 @@ export const createInvitation = async (
   userId: string,
   projectId: string,
   invitedUserId: string,
+  role: ProjectRole = ProjectRole.MEMBER,
+  title = "Project invitation",
+  message?: string,
 ) => {
   const currectTime = new Date();
 
@@ -39,6 +42,7 @@ export const createInvitation = async (
             select: {
               id: true,
               name: true,
+              status: true,
             },
           },
           user: {
@@ -58,11 +62,38 @@ export const createInvitation = async (
         );
       }
 
-      if (currentMember.role !== ProjectRole.OWNER) {
+      if (
+        currentMember.role !== ProjectRole.OWNER &&
+        currentMember.role !== ProjectRole.ADMIN
+      ) {
         throw new InvitationServiceError(
-          "Only the project owner can invite members",
+          "Only project owners and admins can invite members",
           403,
           "NOT_ALLOWED_TO_INVITE",
+        );
+      }
+
+      if (role !== ProjectRole.MEMBER && role !== ProjectRole.ADMIN) {
+        throw new InvitationServiceError(
+          "Invitations can only grant the MEMBER or ADMIN role",
+          400,
+          "INVALID_INVITATION_ROLE",
+        );
+      }
+
+      if (role === ProjectRole.ADMIN && currentMember.role !== ProjectRole.OWNER) {
+        throw new InvitationServiceError(
+          "Only the project owner can invite someone as an admin",
+          403,
+          "NOT_ALLOWED_TO_INVITE_ADMIN",
+        );
+      }
+
+      if (currentMember.project.status !== "ACTIVE") {
+        throw new InvitationServiceError(
+          "Invitations cannot be sent to a completed or archived project",
+          409,
+          "PROJECT_NOT_ACTIVE",
         );
       }
 
@@ -151,6 +182,9 @@ export const createInvitation = async (
           projectId,
           invitedUserId,
           invitedById: userId,
+          role,
+          title: title.trim() || "Project invitation",
+          message: message?.trim() || null,
           status: InvitationStatus.PENDING,
           expiresAt,
         },
@@ -159,6 +193,9 @@ export const createInvitation = async (
           projectId: true,
           invitedUserId: true,
           invitedById: true,
+          role: true,
+          title: true,
+          message: true,
           status: true,
           expiresAt: true,
           createdAt: true,
@@ -184,9 +221,11 @@ export const createInvitation = async (
 
           type: NotificationType.PROJECT_INVITATION,
 
-          title: "New project invitation",
+          title: title.trim() || "Project invitation",
 
-          message: `${currentMember.user.name} invited you to join ${currentMember.project.name}`,
+          message: message?.trim()
+            ? `${currentMember.user.name} invited you to join ${currentMember.project.name} as a ${role.toLowerCase()}. ${message.trim()}`
+            : `${currentMember.user.name} invited you to join ${currentMember.project.name} as a ${role.toLowerCase()}.`,
 
           relatedProjectId: projectId,
 
@@ -212,6 +251,8 @@ export const createInvitation = async (
             invitedUserId: invitedUser.id,
             invitedUserName: invitedUser.name,
             projectName: currentMember.project.name,
+            role,
+            title: title.trim() || "Project invitation",
           },
         },
       });
@@ -262,6 +303,9 @@ export const getInvitations = async (userId: string) => {
     select: {
       id: true,
       status: true,
+      role: true,
+      title: true,
+      message: true,
       expiresAt: true,
       createdAt: true,
 
@@ -312,6 +356,9 @@ export const acceptInvitation = async (
           projectId: true,
           invitedById: true,
           status: true,
+          role: true,
+          title: true,
+          message: true,
           expiresAt: true,
 
           project: {
@@ -432,9 +479,8 @@ export const acceptInvitation = async (
             projectId: invitation.projectId,
             userId,
 
-            // Your Invitation model doesn't store a role,
-            // so accepted invitations create MEMBER accounts.
-            role: ProjectRole.MEMBER,
+            // The role was approved by the sender and persisted on the invitation.
+            role: invitation.role,
           },
           select: {
             id: true,
