@@ -429,7 +429,7 @@ export default function ProjectDetailsPage({
                       </g>
                     ))}
                   </svg>
-                  {journeyPoints.map((point) => {
+                  {journeyPoints.map((point, index) => {
                     const actorName = point.event.actor?.name || "A teammate";
                     const taskTitle = point.event.metadata?.taskTitle?.trim() || "Completed a task";
                     const milestoneName = point.event.metadata?.milestoneName?.trim();
