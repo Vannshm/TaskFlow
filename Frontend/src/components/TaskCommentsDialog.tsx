@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { FormEvent, KeyboardEvent } from "react";
 import {
   CornerUpLeft,
-  Edit3,
+  Pencil,
   MessageSquare,
   Send,
   Trash2,
@@ -284,7 +284,7 @@ export default function TaskCommentsDialog({
                       title="Edit"
                       disabled={saving}
                     >
-                      <Edit3 size={14} />
+                      <Pencil size={14} />
                     </button>
                     <button
                       type="button"
