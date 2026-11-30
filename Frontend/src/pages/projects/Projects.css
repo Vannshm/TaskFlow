@@ -178,10 +178,66 @@
 .tf-project-journey-scroll { overflow-x: auto; overflow-y: hidden; margin: 12px -3px 0; padding: 0 3px 8px; scrollbar-width: thin; }
 .tf-project-journey-canvas { position: relative; height: 300px; min-width: 100%; }
 .tf-project-journey-svg { position: absolute; inset: 0; overflow: visible; }
-.tf-project-journey-path { fill: none; stroke: #8aa8ce; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.tf-project-journey-path {
+  fill: none;
+  stroke: #8aa8ce;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: tf-project-journey-draw 2.15s cubic-bezier(.22,.75,.25,1) forwards;
+}
+.tf-project-journey-node {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tf-project-journey-node-in .58s cubic-bezier(.18,.85,.32,1.25) forwards;
+}
 .tf-project-journey-node-ring { fill: #fff; stroke: #6f94c6; stroke-width: 2; }
 .tf-project-journey-node-core { fill: #416fae; }
-.tf-project-journey-card { position: absolute; z-index: 1; width: 180px; min-height: 78px; box-sizing: border-box; padding: 10px 11px; transform: translateX(-50%); border: 1px solid #e6ebf2; border-radius: 10px; background: #fff; box-shadow: 0 7px 20px rgba(30,49,77,.055); }
+.tf-project-journey-card {
+  position: absolute;
+  z-index: 1;
+  width: 180px;
+  min-height: 78px;
+  box-sizing: border-box;
+  padding: 10px 11px;
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  animation: tf-project-journey-card-in .62s cubic-bezier(.2,.75,.25,1) forwards;
+  border: 1px solid #e6ebf2;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 7px 20px rgba(30,49,77,.055);
+}
+@keyframes tf-project-journey-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes tf-project-journey-node-in {
+  0% { opacity: 0; transform: scale(.45); }
+  72% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes tf-project-journey-card-in {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-project-journey-path {
+    animation: none;
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+  .tf-project-journey-node,
+  .tf-project-journey-card {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .tf-project-journey-card { transform: translateX(-50%); }
+}
 .tf-project-journey-card-person { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tf-project-journey-avatar { width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; border-radius: 50%; color: #426f9f; background: #eaf2fc; font-size: 9px; font-weight: 800; }
 .tf-project-journey-card-person strong { overflow: hidden; color: #485568; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
