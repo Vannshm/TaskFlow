@@ -1,6 +1,7 @@
 -- Add support for replies while keeping existing comments as top-level threads.
 ALTER TABLE "Comment"
-ADD COLUMN "parentId" UUID;
+ADD COLUMN "parentId" UUID,
+ADD COLUMN "deletedAt" TIMESTAMPTZ(3);
 
 -- Replies are loaded by parent in chronological order.
 CREATE INDEX "Comment_parentId_createdAt_idx"
