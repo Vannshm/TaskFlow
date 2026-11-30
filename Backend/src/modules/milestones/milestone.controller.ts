@@ -1,4 +1,4 @@
-import type { RequestHandler } from "express";
+import type { NextFunction, RequestHandler, Response } from "express";
 import {
   createProjectMilestone,
   deleteProjectMilestone,
@@ -17,6 +17,23 @@ const getUuidParam = (value: unknown): string | null => {
 
 const isRequestBody = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const handleMilestoneError = (
+  error: unknown,
+  res: Response,
+  next: NextFunction,
+) => {
+  if (error instanceof MilestoneServiceError) {
+    res.status(error.statusCode).json({
+      success: false,
+      message: error.message,
+      code: error.code,
+    });
+    return;
+  }
+
+  next(error);
+};
 
 export const GetProjectMilestones: RequestHandler = async (req, res, next) => {
   try {
@@ -37,7 +54,7 @@ export const GetProjectMilestones: RequestHandler = async (req, res, next) => {
       data: milestones,
     });
   } catch (error) {
-    next(error);
+    handleMilestoneError(error, res, next);
   }
 };
 
@@ -76,7 +93,7 @@ export const CreateProjectMilestone: RequestHandler = async (req, res, next) => 
       data: milestone,
     });
   } catch (error) {
-    next(error);
+    handleMilestoneError(error, res, next);
   }
 };
 
@@ -128,7 +145,7 @@ export const UpdateProjectMilestone: RequestHandler = async (req, res, next) => 
       data: milestone,
     });
   } catch (error) {
-    next(error);
+    handleMilestoneError(error, res, next);
   }
 };
 
@@ -152,7 +169,7 @@ export const DeleteProjectMilestone: RequestHandler = async (req, res, next) => 
       data: deleted,
     });
   } catch (error) {
-    next(error);
+    handleMilestoneError(error, res, next);
   }
 };
 
@@ -182,6 +199,6 @@ export const ReorderProjectMilestones: RequestHandler = async (req, res, next) =
       data: milestones,
     });
   } catch (error) {
-    next(error);
+    handleMilestoneError(error, res, next);
   }
 };
