@@ -20,6 +20,12 @@ function validateContent(value: unknown): string | null {
   return normalized;
 }
 
+function getUuidParam(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  return normalized && UUID_PATTERN.test(normalized) ? normalized : null;
+}
+
 export const Comment: RequestHandler = async (req, res, next) => {
   try {
     const userId = req.userId;
@@ -27,8 +33,8 @@ export const Comment: RequestHandler = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const { taskId } = req.params;
-    if (!taskId?.trim() || !UUID_PATTERN.test(taskId)) {
+    const taskId = getUuidParam(req.params.taskId);
+    if (!taskId) {
       return res.status(400).json({ success: false, message: "Invalid task ID" });
     }
 
@@ -80,8 +86,8 @@ export const GetComment: RequestHandler = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const { taskId } = req.params;
-    if (!taskId?.trim() || !UUID_PATTERN.test(taskId)) {
+    const taskId = getUuidParam(req.params.taskId);
+    if (!taskId) {
       return res.status(400).json({ success: false, message: "Invalid task ID" });
     }
 
@@ -103,13 +109,9 @@ export const UpdateComment: RequestHandler = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const { taskId, commentId } = req.params;
-    if (
-      !taskId?.trim() ||
-      !commentId?.trim() ||
-      !UUID_PATTERN.test(taskId) ||
-      !UUID_PATTERN.test(commentId)
-    ) {
+    const taskId = getUuidParam(req.params.taskId);
+    const commentId = getUuidParam(req.params.commentId);
+    if (!taskId || !commentId) {
       return res.status(400).json({
         success: false,
         message: "Invalid task or comment ID",
@@ -146,13 +148,9 @@ export const DeleteComment: RequestHandler = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const { taskId, commentId } = req.params;
-    if (
-      !taskId?.trim() ||
-      !commentId?.trim() ||
-      !UUID_PATTERN.test(taskId) ||
-      !UUID_PATTERN.test(commentId)
-    ) {
+    const taskId = getUuidParam(req.params.taskId);
+    const commentId = getUuidParam(req.params.commentId);
+    if (!taskId || !commentId) {
       return res.status(400).json({
         success: false,
         message: "Invalid task or comment ID",
