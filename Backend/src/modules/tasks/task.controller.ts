@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { createTask, getProjectTasks, getTasks, getTaskById, updateTask, deleteTask } from "./task.service";
+import { createTask, getProjectTasks, getTasks, getTaskById, updateTask, deleteTask, TaskServiceError } from "./task.service";
 import type { UpdateTaskInput } from "../../types/tasks";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -61,6 +61,13 @@ export const CreateTask: RequestHandler = async (req,res,next) => {
     })
 
   }catch(err){
+    if (err instanceof TaskServiceError) {
+      return res.status(err.statusCode).json({
+        success: false,
+        message: err.message,
+        code: err.code,
+      });
+    }
     next(err);
   }
 }
@@ -370,6 +377,13 @@ const updateData: UpdateTaskInput = {
     });
 
   } catch (err) {
+    if (err instanceof TaskServiceError) {
+      return res.status(err.statusCode).json({
+        success: false,
+        message: err.message,
+        code: err.code,
+      });
+    }
     next(err);
   }
 };
