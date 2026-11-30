@@ -756,3 +756,11 @@
   color: #326fbe;
   background: #f5f9ff;
 }
+
+.tf-task-discuss-button:focus-visible {
+  outline: 3px solid rgba(52, 121, 215, .2);
+  outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  .tf-task-discuss-button { margin-left: auto; }
+}
