@@ -402,7 +402,7 @@ export default function ProjectDetailsPage({
           <div className="tf-panel-heading">
             <div>
               <h2>Team journey</h2>
-              <p>Every recorded task completion, in the order your team achieved it</p>
+              <p>Recent task completions, arranged in chronological order</p>
             </div>
             <span className="tf-project-journey-count">{journeyEvents.length} completed</span>
           </div>
@@ -443,7 +443,7 @@ export default function ProjectDetailsPage({
                   })}
                 </div>
               </div>
-              <p className="tf-project-journey-footnote">New completion points are added automatically when a project task is marked complete. Scroll horizontally to see the full team journey.</p>
+              <p className="tf-project-journey-footnote">New completion points are added automatically when a project task is marked complete. Scroll horizontally to explore the recorded completion history.</p>
             </>
           )}
         </section>
