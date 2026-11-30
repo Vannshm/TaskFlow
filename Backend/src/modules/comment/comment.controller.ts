@@ -81,7 +81,7 @@ export const GetComment: RequestHandler = async (req, res, next) => {
     }
 
     const { taskId } = req.params;
-    if (!taskId?.trim()) {
+    if (!taskId?.trim() || !UUID_PATTERN.test(taskId)) {
       return res.status(400).json({ success: false, message: "Invalid task ID" });
     }
 
@@ -147,7 +147,12 @@ export const DeleteComment: RequestHandler = async (req, res, next) => {
     }
 
     const { taskId, commentId } = req.params;
-    if (!taskId?.trim() || !commentId?.trim()) {
+    if (
+      !taskId?.trim() ||
+      !commentId?.trim() ||
+      !UUID_PATTERN.test(taskId) ||
+      !UUID_PATTERN.test(commentId)
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid task or comment ID",
