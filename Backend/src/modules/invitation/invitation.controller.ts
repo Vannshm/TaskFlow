@@ -15,7 +15,10 @@ export const CreateInvitation: RequestHandler = async (req, res, next) => {
 
     const { projectId } = req.params;
 
-    if (typeof projectId !== "string" || !projectId.trim()) {
+    if (
+      typeof projectId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId)
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid project ID",
@@ -73,7 +76,7 @@ export const CreateInvitation: RequestHandler = async (req, res, next) => {
 
     return res.status(201).json({
       success: true,
-      message: "Invitaion Send Sucuessfully",
+      message: "Project invitation sent successfully",
       data: invite,
     });
   } catch (err) {
