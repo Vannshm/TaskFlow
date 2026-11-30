@@ -236,7 +236,10 @@ model Invitation {
   invitedUserId String @db.Uuid
   invitedById   String @db.Uuid
 
-  status InvitationStatus @default(PENDING)
+  status  InvitationStatus @default(PENDING)
+  role    ProjectRole      @default(MEMBER)
+  title   String            @default("Project invitation") @db.VarChar(120)
+  message String?           @db.Text
 
   expiresAt   DateTime  @db.Timestamptz(3)
   respondedAt DateTime? @db.Timestamptz(3)

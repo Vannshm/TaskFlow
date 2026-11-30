@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { ProjectRole } from "../../../generated/prisma/enums";
 import { createInvitation, getInvitations, acceptInvitation, declineInvitation, cancelInvitation } from "./invitation.service";
 
 export const CreateInvitation: RequestHandler = async (req, res, next) => {
@@ -14,20 +15,68 @@ export const CreateInvitation: RequestHandler = async (req, res, next) => {
 
     const { projectId } = req.params;
 
-    if (typeof projectId !== "string" || !projectId.trim()) {
+    if (
+      typeof projectId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId)
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid project ID",
       });
     }
 
-    const { invitedUserId } = req.body;
+    const { invitedUserId, role = ProjectRole.MEMBER, title = "Project invitation", message } = req.body ?? {};
 
-    const invite = await createInvitation(userId, projectId, invitedUserId);
+    if (
+      typeof invitedUserId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(invitedUserId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Choose a valid TaskFlow user",
+      });
+    }
+
+    if (role !== ProjectRole.MEMBER && role !== ProjectRole.ADMIN) {
+      return res.status(400).json({
+        success: false,
+        message: "Invitation role must be MEMBER or ADMIN",
+      });
+    }
+
+    if (typeof title !== "string" || !title.trim() || title.trim().length > 120) {
+      return res.status(400).json({
+        success: false,
+        message: "Invitation title is required and cannot exceed 120 characters",
+      });
+    }
+
+    if (message !== undefined && message !== null && typeof message !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Invitation message must be text",
+      });
+    }
+
+    if (typeof message === "string" && message.trim().length > 1000) {
+      return res.status(400).json({
+        success: false,
+        message: "Invitation message cannot exceed 1000 characters",
+      });
+    }
+
+    const invite = await createInvitation(
+      userId,
+      projectId,
+      invitedUserId,
+      role,
+      title.trim(),
+      typeof message === "string" ? message.trim() : undefined,
+    );
 
     return res.status(201).json({
       success: true,
-      message: "Invitaion Send Sucuessfully",
+      message: "Project invitation sent successfully",
       data: invite,
     });
   } catch (err) {
