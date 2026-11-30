@@ -324,7 +324,7 @@ export default function TaskCommentsDialog({
             )}
           </div>
 
-          {!isReply && item.replies.length > 0 && (
+          {!isReply && (item.replies?.length ?? 0) > 0 && (
             <div className="tf-comment-replies">
               {(item.replies ?? []).map((reply) => renderComment(reply, true))}
             </div>
