@@ -221,6 +221,8 @@ export const createTask = async (
   metadata: {
     taskTitle: task.title,
     assignedTo: task.assignedTo?.name ?? null,
+    milestoneId: task.milestoneId,
+    milestoneName: task.milestone?.name ?? null,
   },
 });
 
@@ -629,13 +631,18 @@ export const updateTask = async (
     const statusTransition =
       input.status !== undefined && input.status !== task.status;
 
+    const milestoneTransition =
+      input.milestoneId !== undefined &&
+      input.milestoneId !== task.milestoneId;
     const action = completionTransition
       ? "TASK_COMPLETED"
       : reopeningTransition
         ? "TASK_REOPENED"
-        : statusTransition
-          ? "TASK_STATUS_CHANGED"
-          : "TASK_UPDATED";
+        : milestoneTransition
+          ? "TASK_MILESTONE_CHANGED"
+          : statusTransition
+            ? "TASK_STATUS_CHANGED"
+            : "TASK_UPDATED";
 
     await tx.activityLog.create({
       data: {
@@ -652,6 +659,7 @@ export const updateTask = async (
           milestoneId: updatedTask.milestoneId,
           milestoneName: updatedTask.milestone?.name ?? null,
           previousMilestoneId: task.milestoneId,
+          previousMilestoneName: task.milestone?.name ?? null,
           previousStatus: task.status,
           status: updatedTask.status,
           changedFields: Object.keys(input),
