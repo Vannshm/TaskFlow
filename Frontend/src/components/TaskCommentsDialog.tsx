@@ -19,6 +19,8 @@ interface TaskComment {
   taskId: string;
   parentId: string | null;
   content: string;
+  deletedAt: string | null;
+  isDeleted: boolean;
   createdAt: string;
   updatedAt: string;
   author: CommentAuthor;
@@ -74,7 +76,8 @@ function formatCommentDate(value: string) {
 }
 
 function isEdited(comment: TaskComment) {
-  return new Date(comment.updatedAt).getTime() - new Date(comment.createdAt).getTime() > 1000;
+  return !comment.isDeleted &&
+    new Date(comment.updatedAt).getTime() - new Date(comment.createdAt).getTime() > 1000;
 }
 
 export default function TaskCommentsDialog({
@@ -205,10 +208,7 @@ export default function TaskCommentsDialog({
   };
 
   const handleDelete = async (item: TaskComment) => {
-    const hasReplies = (item.replies?.length ?? 0) > 0;
-    const confirmation = hasReplies
-      ? "Delete this comment and all replies in this thread? This cannot be undone."
-      : "Delete this comment? This cannot be undone.";
+    const confirmation = "Delete this comment? Replies from your teammates will stay in the discussion.";
     if (!window.confirm(confirmation) || saving) return;
 
     setSaving(true);
@@ -241,6 +241,7 @@ export default function TaskCommentsDialog({
   const renderComment = (item: TaskComment, isReply = false) => {
     const isOwnComment = item.author.id === currentUserId;
     const isEditing = editingCommentId === item.id;
+    const isDeleted = item.isDeleted;
 
     return (
       <article className={isReply ? "tf-comment tf-comment-reply" : "tf-comment"} key={item.id}>
@@ -255,7 +256,7 @@ export default function TaskCommentsDialog({
                 {isEdited(item) && <small>Edited</small>}
               </div>
               <div className="tf-comment-actions">
-                {!isReply && (
+                {!isReply && !isDeleted && (
                   <button
                     type="button"
                     onClick={() => {
@@ -270,7 +271,7 @@ export default function TaskCommentsDialog({
                     <CornerUpLeft size={14} />
                   </button>
                 )}
-                {isOwnComment && (
+                {isOwnComment && !isDeleted && (
                   <>
                     <button
                       type="button"
@@ -320,7 +321,9 @@ export default function TaskCommentsDialog({
                 </div>
               </form>
             ) : (
-              <p className="tf-comment-content">{item.content}</p>
+              <p className={isDeleted ? "tf-comment-content is-deleted" : "tf-comment-content"}>
+                {isDeleted ? "This comment was deleted." : item.content}
+              </p>
             )}
           </div>
 
