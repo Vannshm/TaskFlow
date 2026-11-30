@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, Mail, Search, ShieldCheck, UserPlus, X } from "lucide-react";
 import { Avatar, type Project, type User } from "../pages/projects/Projects";
@@ -90,7 +91,7 @@ export default function InviteMemberDialog({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, submitting]);
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedUser) {
       setSubmitError("Choose a person to invite.");
