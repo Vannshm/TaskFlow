@@ -87,3 +87,31 @@ console.log("Project ID:", projectId);
 
   return activities;
 };
+
+export const getProjectJourney = async (userId: string, projectId: string) => {
+  const membership = await prisma.projectMember.findUnique({
+    where: { projectId_userId: { projectId, userId } },
+    select: { id: true },
+  });
+
+  if (!membership) {
+    throw new ActivityServiceError(
+      "Project not found or you are not a member of this project",
+      404,
+      "PROJECT_NOT_FOUND",
+    );
+  }
+
+  // Completion events are written transactionally with task status changes.
+  // Return the newest events in chronological order for the journey timeline.
+  const events = await prisma.activityLog.findMany({
+    where: { projectId, entityType: "TASK", action: "TASK_COMPLETED" },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+    include: {
+      actor: { select: { id: true, name: true, avatarUrl: true } },
+    },
+  });
+
+  return events.reverse();
+};
