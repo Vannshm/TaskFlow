@@ -148,3 +148,5 @@
   .tf-comment-author time { flex-basis: 100%; margin-left: 0; }
   .tf-comment-form-footer { align-items: flex-end; }
 }
+
+.tf-comment-content.is-deleted { color: #9aa4b1; font-style: italic; }
