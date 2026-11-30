@@ -155,8 +155,12 @@ export default function ProjectDetailsPage({
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= milestones.length) return;
     const next = [...milestones];
-    [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
-    setMilestoneActionId(milestones[index]?.id ?? null);
+    const currentMilestone = next[index];
+    const targetMilestone = next[targetIndex];
+    if (!currentMilestone || !targetMilestone) return;
+    next[index] = targetMilestone;
+    next[targetIndex] = currentMilestone;
+    setMilestoneActionId(currentMilestone.id);
     try {
       await onReorderMilestones(next.map((milestone) => milestone.id));
     } catch (error) {
