@@ -89,6 +89,16 @@ interface ActivityItem {
   project: { id: string; name: string };
 }
 
+interface ProjectJourneyEvent {
+  id: string;
+  createdAt: string;
+  actor: { id: string; name: string; avatarUrl: string | null } | null;
+  metadata: {
+    taskTitle?: string | null;
+    milestoneName?: string | null;
+  } | null;
+}
+
 interface NotificationItem {
   id: string;
   type: string;
@@ -235,6 +245,7 @@ export default function DashboardPage() {
   const [projectMilestones, setProjectMilestones] = useState<ProjectMilestone[]>([]);
   const [taskMilestones, setTaskMilestones] = useState<ProjectMilestone[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [projectJourney, setProjectJourney] = useState<ProjectJourneyEvent[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -392,6 +403,27 @@ export default function DashboardPage() {
       })
       .catch(() => {
         if (!cancelled) setProjectMilestones([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, view]);
+
+  useEffect(() => {
+    if (!projectId || view !== "project") {
+      setProjectJourney([]);
+      return;
+    }
+
+    let cancelled = false;
+    setProjectJourney([]);
+    apiRequest<ProjectJourneyEvent[]>(`/activity/projects/${projectId}/journey`)
+      .then((events) => {
+        if (!cancelled) setProjectJourney(events);
+      })
+      .catch(() => {
+        if (!cancelled) setProjectJourney([]);
       });
 
     return () => {
@@ -775,6 +807,14 @@ export default function DashboardPage() {
         body: JSON.stringify({ status: "COMPLETED" }),
       });
       await refreshDashboard();
+      if (projectId) {
+        try {
+          const events = await apiRequest<ProjectJourneyEvent[]>(`/activity/projects/${projectId}/journey`);
+          setProjectJourney(events);
+        } catch {
+          // Keep the current journey visible if its refresh fails.
+        }
+      }
     } catch (error) {
       setPageError(error instanceof Error ? error.message : "Could not update task.");
     } finally {
@@ -1205,6 +1245,7 @@ export default function DashboardPage() {
                   milestones={projectMilestones}
                   canManageMilestones={Boolean(canCreateTaskInSelectedProject)}
                   activities={activities}
+                  journeyEvents={projectJourney}
                   unreadNotifications={unreadNotifications}
                   pendingInvitations={invitations.length}
                   onBackToProjects={() => openView("projects")}
