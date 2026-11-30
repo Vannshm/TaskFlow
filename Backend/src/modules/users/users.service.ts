@@ -135,47 +135,52 @@ export const UpdatePassword = async ({
 };
 
 export const SearchUser = async (query: string) => {
-
-  // Check whether query is a valid UUID
+  const normalizedQuery = query.trim();
   const isUUID =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(query);
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(normalizedQuery);
 
-  // Prepare search conditions
-  const searchConditions: Prisma.UserWhereInput[] = [
-    {
-      name: {
-        contains: query,
-        mode: "insensitive",
-      },
-    },
-    {
-      email: {
-        contains: query,
-        mode: "insensitive",
-      },
-    },
+  const select = {
+    id: true,
+    name: true,
+    email: true,
+    avatarUrl: true,
+  } as const;
+
+  // Prioritize names and email addresses that begin with the query. This
+  // makes short searches such as "aru" return Arun before unrelated matches
+  // that merely contain those characters later in the name or email.
+  const prefixConditions: Prisma.UserWhereInput[] = [
+    { name: { startsWith: normalizedQuery, mode: "insensitive" } },
+    { email: { startsWith: normalizedQuery, mode: "insensitive" } },
   ];
+  if (isUUID) prefixConditions.push({ id: normalizedQuery });
 
-  // Add ID condition only for valid UUIDs
-  if (isUUID) {
-    searchConditions.push({
-      id: query,
-    });
-  }
-
-  // Execute search
-  return await prisma.user.findMany({
-    where: {
-      OR: searchConditions,
-    },
-
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      avatarUrl: true,
-    },
-
+  const prefixUsers = await prisma.user.findMany({
+    where: { OR: prefixConditions },
+    select,
+    orderBy: { name: "asc" },
     take: 10,
   });
+
+  if (prefixUsers.length >= 10) return prefixUsers;
+
+  const containsConditions: Prisma.UserWhereInput[] = [
+    { name: { contains: normalizedQuery, mode: "insensitive" } },
+    { email: { contains: normalizedQuery, mode: "insensitive" } },
+  ];
+  if (isUUID) containsConditions.push({ id: normalizedQuery });
+
+  const remainingUsers = await prisma.user.findMany({
+    where: {
+      AND: [
+        { OR: containsConditions },
+        { id: { notIn: prefixUsers.map((person) => person.id) } },
+      ],
+    },
+    select,
+    orderBy: { name: "asc" },
+    take: 10 - prefixUsers.length,
+  });
+
+  return [...prefixUsers, ...remainingUsers];
 };
