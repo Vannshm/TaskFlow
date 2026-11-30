@@ -7,4 +7,5 @@ export interface UpdateTaskInput {
   priority?: TaskPriority;
   dueDate?: Date | null;
   assignedToId?: string | null;
+  milestoneId?: string | null;
 }
