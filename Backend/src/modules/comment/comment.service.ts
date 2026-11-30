@@ -13,6 +13,7 @@ const COMMENT_BASE_SELECT = {
   taskId: true,
   parentId: true,
   content: true,
+  deletedAt: true,
   createdAt: true,
   updatedAt: true,
   author: {
@@ -91,13 +92,14 @@ export const comment = async (
   }
 
   if (parentId) {
-    // Replies attach to a top-level comment. Keeping one reply level makes
-    // threads easy to scan and prevents deeply nested conversations.
+    // Replies attach to an active top-level comment. One reply level keeps
+    // discussion threads easy to scan and prevents deeply nested chains.
     const parent = await prisma.comment.findFirst({
       where: {
         id: parentId,
         taskId,
         parentId: null,
+        deletedAt: null,
       },
       select: { id: true },
     });
@@ -128,19 +130,21 @@ export const comment = async (
     entityType: "COMMENT",
     entityId: createdComment.id,
     metadata: {
-      commentContent: createdComment.content,
       taskId: task.id,
       parentCommentId: parentId,
     },
   });
 
-  return createdComment;
+  return {
+    ...createdComment,
+    isDeleted: false,
+  };
 };
 
 export const getComment = async (userId: string, taskId: string) => {
   await getAccessibleTask(userId, taskId);
 
-  return prisma.comment.findMany({
+  const comments = await prisma.comment.findMany({
     where: {
       taskId,
       parentId: null,
@@ -150,6 +154,19 @@ export const getComment = async (userId: string, taskId: string) => {
     },
     select: COMMENT_WITH_REPLIES_SELECT,
   });
+
+  // Do not return the original text of a deleted comment. Keep a placeholder
+  // row so existing replies retain their context.
+  return comments.map((item) => ({
+    ...item,
+    content: item.deletedAt ? "" : item.content,
+    isDeleted: item.deletedAt !== null,
+    replies: item.replies.map((reply) => ({
+      ...reply,
+      content: reply.deletedAt ? "" : reply.content,
+      isDeleted: reply.deletedAt !== null,
+    })),
+  }));
 };
 
 export const updateComment = async (
@@ -174,6 +191,7 @@ export const updateComment = async (
       id: commentId,
       taskId,
       authorId: userId,
+      deletedAt: null,
     },
     select: { id: true },
   });
@@ -199,13 +217,15 @@ export const updateComment = async (
     entityType: "COMMENT",
     entityId: updatedComment.id,
     metadata: {
-      commentContent: updatedComment.content,
       taskId,
       parentCommentId: updatedComment.parentId,
     },
   });
 
-  return updatedComment;
+  return {
+    ...updatedComment,
+    isDeleted: false,
+  };
 };
 
 export const deleteComment = async (
@@ -218,6 +238,7 @@ export const deleteComment = async (
       id: commentId,
       taskId,
       authorId: userId,
+      deletedAt: null,
       task: {
         project: {
           members: {
@@ -228,7 +249,6 @@ export const deleteComment = async (
     },
     select: {
       id: true,
-      content: true,
       parentId: true,
       task: {
         select: {
@@ -249,10 +269,14 @@ export const deleteComment = async (
     );
   }
 
-  // The schema cascades replies when a root comment is deleted. The UI
-  // confirms this when a thread already contains replies.
-  await prisma.comment.delete({
+  // Soft-delete the text but keep the row, so replies from other teammates
+  // remain visible in their original thread.
+  await prisma.comment.update({
     where: { id: commentId },
+    data: {
+      content: "",
+      deletedAt: new Date(),
+    },
   });
 
   await createActivity({
@@ -262,7 +286,6 @@ export const deleteComment = async (
     entityType: "COMMENT",
     entityId: existingComment.id,
     metadata: {
-      commentContent: existingComment.content,
       taskId: existingComment.task.id,
       parentCommentId: existingComment.parentId,
     },
