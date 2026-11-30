@@ -37,6 +37,16 @@ interface ProjectWorkspaceActivity {
   project: { id: string; name: string };
 }
 
+interface ProjectJourneyEvent {
+  id: string;
+  createdAt: string;
+  actor: { id: string; name: string; avatarUrl: string | null } | null;
+  metadata: {
+    taskTitle?: string | null;
+    milestoneName?: string | null;
+  } | null;
+}
+
 interface ProjectDetailsPageProps {
   project: Project;
   tasks: ProjectTask[];
@@ -45,6 +55,7 @@ interface ProjectDetailsPageProps {
   canCreateTask: boolean;
   canManageMilestones: boolean;
   activities: ProjectWorkspaceActivity[];
+  journeyEvents: ProjectJourneyEvent[];
   unreadNotifications: number;
   pendingInvitations: number;
   onBackToProjects: () => void;
@@ -61,7 +72,7 @@ interface ProjectDetailsPageProps {
   onAssignTaskMilestone: (taskId: string, milestoneId: string | null) => Promise<void>;
 }
 
-type DetailsTab = "overview" | "tasks" | "milestones" | "members";
+type DetailsTab = "overview" | "journey" | "tasks" | "milestones" | "members";
 type TaskStatusFilter = "ALL" | ProjectTask["status"];
 
 export default function ProjectDetailsPage({
@@ -72,6 +83,7 @@ export default function ProjectDetailsPage({
   canCreateTask,
   canManageMilestones,
   activities,
+  journeyEvents,
   unreadNotifications,
   pendingInvitations,
   onBackToProjects,
@@ -179,6 +191,22 @@ export default function ProjectDetailsPage({
   const visibleTasks = taskStatusFilter === "ALL"
     ? tasks
     : tasks.filter((task) => task.status === taskStatusFilter);
+  const journeyCanvasWidth = Math.max(720, journeyEvents.length * 220 + 40);
+  const journeyPoints = journeyEvents.map((event, index) => ({
+    event,
+    x: 110 + index * 220,
+    y: index % 2 === 0 ? 195 : 95,
+    cardTop: index % 2 === 0 ? 82 : 125,
+  }));
+  const journeyPath = journeyPoints.length === 0
+    ? ""
+    : journeyPoints.reduce((path, point, index) => {
+      if (index === 0) return `M 18 ${point.y} L ${point.x} ${point.y}`;
+      const previous = journeyPoints[index - 1];
+      if (!previous) return path;
+      const middleX = (previous.x + point.x) / 2;
+      return `${path} C ${middleX} ${previous.y}, ${middleX} ${point.y}, ${point.x} ${point.y}`;
+    }, "") + ` L ${journeyCanvasWidth - 18} ${journeyPoints[journeyPoints.length - 1]?.y ?? 150}`;
 
   const renderTaskRows = (items: ProjectTask[]) => items.length === 0 ? (
     <div className="tf-project-empty">
@@ -264,6 +292,9 @@ export default function ProjectDetailsPage({
       <div className="tf-project-workspace-tabs" role="tablist" aria-label="Project sections">
         <button type="button" role="tab" aria-selected={activeTab === "overview"} className={activeTab === "overview" ? "active" : ""} onClick={() => setActiveTab("overview")}>
           Overview
+        </button>
+        <button type="button" role="tab" aria-selected={activeTab === "journey"} className={activeTab === "journey" ? "active" : ""} onClick={() => setActiveTab("journey")}>
+          Journey <span>{journeyEvents.length}</span>
         </button>
         <button type="button" role="tab" aria-selected={activeTab === "tasks"} className={activeTab === "tasks" ? "active" : ""} onClick={() => setActiveTab("tasks")}>
           Tasks <span>{tasks.length}</span>
@@ -364,6 +395,58 @@ export default function ProjectDetailsPage({
             </section>
           </div>
         </>
+      )}
+
+      {activeTab === "journey" && (
+        <section className="tf-panel tf-project-journey-panel">
+          <div className="tf-panel-heading">
+            <div>
+              <h2>Team journey</h2>
+              <p>Every recorded task completion, in the order your team achieved it</p>
+            </div>
+            <span className="tf-project-journey-count">{journeyEvents.length} completed</span>
+          </div>
+          {journeyEvents.length === 0 ? (
+            <div className="tf-project-empty tf-project-journey-empty">
+              <CheckCircle2 size={20} />
+              <strong>No completion events recorded yet</strong>
+              <span>When a teammate completes a task, their name and completed work will appear on this journey. Tasks completed before completion tracking was added may not have historical events.</span>
+            </div>
+          ) : (
+            <>
+              <div className="tf-project-journey-scroll" aria-label="Project task completion timeline">
+                <div className="tf-project-journey-canvas" style={{ width: journeyCanvasWidth }}>
+                  <svg className="tf-project-journey-svg" width={journeyCanvasWidth} height="300" viewBox={`0 0 ${journeyCanvasWidth} 300`} role="img" aria-label="Curved timeline connecting completed project tasks">
+                    <path d={journeyPath} className="tf-project-journey-path" />
+                    {journeyPoints.map((point) => (
+                      <g key={point.event.id}>
+                        <circle cx={point.x} cy={point.y} r="17" className="tf-project-journey-node-ring" />
+                        <circle cx={point.x} cy={point.y} r="5" className="tf-project-journey-node-core" />
+                      </g>
+                    ))}
+                  </svg>
+                  {journeyPoints.map((point) => {
+                    const actorName = point.event.actor?.name || "A teammate";
+                    const taskTitle = point.event.metadata?.taskTitle?.trim() || "Completed a task";
+                    const milestoneName = point.event.metadata?.milestoneName?.trim();
+                    return (
+                      <article className="tf-project-journey-card" key={point.event.id} style={{ left: point.x, top: point.cardTop }}>
+                        <div className="tf-project-journey-card-person">
+                          <span className="tf-project-journey-avatar" aria-hidden="true">{actorName.charAt(0).toUpperCase()}</span>
+                          <strong>{actorName}</strong>
+                          <time dateTime={point.event.createdAt}>{formatDate(point.event.createdAt)}</time>
+                        </div>
+                        <p>completed <strong>{taskTitle}</strong></p>
+                        {milestoneName && <small>{milestoneName}</small>}
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+              <p className="tf-project-journey-footnote">New completion points are added automatically when a project task is marked complete. Scroll horizontally to see the full team journey.</p>
+            </>
+          )}
+        </section>
       )}
 
       {activeTab === "tasks" && (
