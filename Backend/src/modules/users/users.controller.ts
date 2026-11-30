@@ -114,7 +114,9 @@ export const UserUpdate: RequestHandler = async (req, res, next) => {
     const user = await UpdateUser({
       userId,
       name: normalizedName,
-      avatarUrl: normalizedAvatarUrl,
+      ...(normalizedAvatarUrl !== undefined
+        ? { avatarUrl: normalizedAvatarUrl }
+        : {}),
     });
 
     return res.status(200).json({
@@ -166,8 +168,7 @@ export const UploadAvatar: RequestHandler = async (req, res, next) => {
       });
     }
 
-    const contentType = (req.get("content-type") ?? "")
-      .split(";")[0]
+    const contentType = ((req.get("content-type") ?? "").split(";")[0] ?? "")
       .trim()
       .toLowerCase();
     const format = AVATAR_FORMATS[contentType];
