@@ -106,7 +106,9 @@
   outline: 0;
   color: #3d4859;
   background: #fff;
-  font: 11px/1.5 inherit;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.5;
 }
 .tf-comment-reply-form .tf-comment-composer-body textarea { min-height: 58px; }
 .tf-comment-composer-body textarea:focus, .tf-comment-edit-form textarea:focus { border-color: #b8d0f4; box-shadow: 0 0 0 3px rgba(52, 120, 216, .08); }
