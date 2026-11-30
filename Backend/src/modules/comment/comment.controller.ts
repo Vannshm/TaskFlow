@@ -7,6 +7,7 @@ import {
 } from "./comment.service";
 
 const MAX_COMMENT_LENGTH = 5000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function isRequestBody(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -27,7 +28,7 @@ export const Comment: RequestHandler = async (req, res, next) => {
     }
 
     const { taskId } = req.params;
-    if (!taskId?.trim()) {
+    if (!taskId?.trim() || !UUID_PATTERN.test(taskId)) {
       return res.status(400).json({ success: false, message: "Invalid task ID" });
     }
 
@@ -47,7 +48,7 @@ export const Comment: RequestHandler = async (req, res, next) => {
     if (
       parentId !== undefined &&
       parentId !== null &&
-      (typeof parentId !== "string" || !parentId.trim())
+      (typeof parentId !== "string" || !UUID_PATTERN.test(parentId.trim()))
     ) {
       return res.status(400).json({
         success: false,
@@ -103,7 +104,12 @@ export const UpdateComment: RequestHandler = async (req, res, next) => {
     }
 
     const { taskId, commentId } = req.params;
-    if (!taskId?.trim() || !commentId?.trim()) {
+    if (
+      !taskId?.trim() ||
+      !commentId?.trim() ||
+      !UUID_PATTERN.test(taskId) ||
+      !UUID_PATTERN.test(commentId)
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid task or comment ID",
