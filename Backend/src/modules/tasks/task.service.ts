@@ -403,6 +403,9 @@ export const updateTask = async (
         projectId: true,
         createdById: true,
         assignedToId: true,
+        title: true,
+        description: true,
+        status: true,
 
         project: {
           select: {
@@ -550,17 +553,43 @@ export const updateTask = async (
       },
     });
 
-      await createActivity({
-  projectId: task.projectId,
-  actorId: userId,
-  action: "TASK_UPDATE_FORBIDDEN",
-  entityType: "TASK",
-  entityId: task.id,
-  metadata: {
-    taskTitle: input.title,
-    assignedTo: input.assignedToId ?? null,
-  },
-});
+    // Record the activity in the same transaction as the task update.
+    // This keeps completion history consistent with the task's persisted status.
+    const completionTransition =
+      task.status !== TaskStatus.COMPLETED &&
+      updatedTask.status === TaskStatus.COMPLETED;
+    const reopeningTransition =
+      task.status === TaskStatus.COMPLETED &&
+      updatedTask.status !== TaskStatus.COMPLETED;
+    const statusTransition =
+      input.status !== undefined && input.status !== task.status;
+
+    const action = completionTransition
+      ? "TASK_COMPLETED"
+      : reopeningTransition
+        ? "TASK_REOPENED"
+        : statusTransition
+          ? "TASK_STATUS_CHANGED"
+          : "TASK_UPDATED";
+
+    await tx.activityLog.create({
+      data: {
+        projectId: task.projectId,
+        actorId: userId,
+        action,
+        entityType: "TASK",
+        entityId: task.id,
+        metadata: {
+          taskTitle: updatedTask.title,
+          taskDescription: updatedTask.description,
+          assignedToId: updatedTask.assignedTo?.id ?? null,
+          assignedToName: updatedTask.assignedTo?.name ?? null,
+          previousStatus: task.status,
+          status: updatedTask.status,
+          changedFields: Object.keys(input),
+        },
+      },
+    });
 
     return updatedTask
   },{
