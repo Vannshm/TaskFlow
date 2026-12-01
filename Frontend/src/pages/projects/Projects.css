@@ -306,3 +306,20 @@
   .tf-project-team-lead { align-items: flex-start; flex-direction: column; }
   .tf-project-team-lead select { width: 100%; }
 }
+
+
+/* Feature ownership and team workspaces */
+.tf-task-team-select { display: block; max-width: 220px; margin-top: 6px; padding: 5px 7px; border: 1px solid #e7ebf1; border-radius: 7px; color: #667487; background: #fff; font-size: 8px; }
+.tf-project-task-team-label { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; color: #7b91ab; font-size: 8px; }
+.tf-project-team-work { margin-top: 12px; padding: 10px; border: 1px solid #edf1f6; border-radius: 9px; background: #fafbfd; }
+.tf-project-team-work-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tf-project-team-work-heading > div { display: flex; flex-direction: column; gap: 3px; }
+.tf-project-team-work-heading strong { color: #566477; font-size: 9px; }
+.tf-project-team-work-heading small, .tf-project-team-empty-work { color: #9aa5b3; font-size: 8px; }
+.tf-project-team-work .tf-project-progress-track { margin-top: 8px; }
+.tf-project-team-feature-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.tf-project-team-feature-chips span { max-width: 100%; overflow: hidden; padding: 4px 7px; border-radius: 12px; color: #6d82a0; background: #eef3fa; font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
+.tf-project-team-task-list { display: grid; gap: 5px; margin-top: 8px; }
+.tf-project-team-task-list > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.tf-project-team-task-list > div span { overflow: hidden; color: #687588; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.tf-project-team-task-list > div small, .tf-project-team-task-list > small { flex: 0 0 auto; color: #9ba6b3; font-size: 7px; }
