@@ -609,20 +609,20 @@ export const updateTask = async (
           );
         }
 
-        if (!isOwnerOrAdmin && input.teamId !== undefined) {
+        if (!isOwnerOrAdmin && nextTeamId !== task.teamId) {
           const teamMembership = await tx.projectTeamMember.findUnique({
             where: { teamId_userId: { teamId: nextTeamId, userId } },
             select: { teamId: true },
           });
           if (!teamMembership) {
             throw new TaskServiceError(
-              "You can only assign this task to a team you belong to",
+              "You can only move this task into a team you belong to",
               403,
               "TASK_TEAM_ACCESS_DENIED",
             );
           }
         }
-      } else if (!isOwnerOrAdmin && input.teamId !== undefined) {
+      } else if (!isOwnerOrAdmin && nextTeamId !== task.teamId) {
         throw new TaskServiceError(
           "A task must be assigned to one of your teams",
           403,
