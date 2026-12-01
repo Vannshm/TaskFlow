@@ -17,7 +17,7 @@ type CreateActivityInput = {
   projectId: string;
   actorId: string | null;
   action: string;
-  entityType: "PROJECT" | "MEMBER" | "INVITATION" | "TASK" | "COMMENT";
+  entityType: "PROJECT" | "MEMBER" | "INVITATION" | "TASK" | "COMMENT" | "TEAM" | "FEATURE";
   entityId?: string | null;
   metadata?: Prisma.InputJsonValue | null;
 };
