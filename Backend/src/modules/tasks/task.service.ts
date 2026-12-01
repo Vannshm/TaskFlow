@@ -101,17 +101,6 @@ export const createTask = async (
     );
   }
 
-  // Creating work is a project-management permission. Regular members can
-  // collaborate on and complete tasks assigned to them, but only owners and
-  // admins may add new tasks to the project.
-  if (currectUser.role !== "OWNER" && currectUser.role !== "ADMIN") {
-    throw new TaskServiceError(
-      "Only project owners and admins can create tasks",
-      403,
-      "TASK_CREATE_FORBIDDEN",
-    );
-  }
-
   const normalisedAssigneeId = assignedToId?.trim() || null;
   const normalizedFeatureId = featureId?.trim() || null;
 
@@ -556,7 +545,7 @@ export const updateTask = async (
     const isAssignee = task.assignedToId === userId;
 
     // Creator, project owner and admin have full update access.
-    const canFullyUpdate = isCreator || isOwnerOrAdmin;
+    const canFullyUpdate = isCreator || isOwnerOrAdmin || task.team?.leadUserId === userId;
 
     // 3. If the user doesn't have full access,
     // check whether they are allowed to complete the task.
@@ -575,25 +564,103 @@ export const updateTask = async (
       }
     }
 
-    // 4. Validate the new assignee if one is provided.
-    if (canFullyUpdate && input.assignedToId) {
+    // Validate the task's resulting Feature and Team before changing assignments.
+    const nextFeatureId = input.featureId !== undefined ? input.featureId : task.featureId;
+    if (!nextFeatureId) {
+      throw new TaskServiceError(
+        "Every task must belong to a project feature",
+        400,
+        "FEATURE_REQUIRED",
+      );
+    }
+
+    let nextFeatureTeamId: string | null = null;
+    if (input.featureId !== undefined || input.teamId !== undefined) {
+      const feature = await tx.projectFeature.findFirst({
+        where: { id: nextFeatureId, projectId: task.projectId },
+        select: { id: true, teamId: true },
+      });
+      if (!feature) {
+        throw new TaskServiceError(
+          "Feature must belong to this project",
+          400,
+          "INVALID_FEATURE",
+        );
+      }
+      nextFeatureTeamId = feature.teamId;
+    }
+
+    const nextTeamId =
+      input.teamId !== undefined
+        ? input.teamId?.trim() || null
+        : task.teamId ?? (input.featureId !== undefined ? nextFeatureTeamId : null);
+
+    if (nextTeamId) {
+      const team = await tx.projectTeam.findFirst({
+        where: { id: nextTeamId, projectId: task.projectId },
+        select: { id: true },
+      });
+      if (!team) {
+        throw new TaskServiceError(
+          "Assigned team must belong to this project",
+          400,
+          "INVALID_TEAM",
+        );
+      }
+
+      if (!isOwnerOrAdmin) {
+        const teamMembership = await tx.projectTeamMember.findUnique({
+          where: { teamId_userId: { teamId: nextTeamId, userId } },
+          select: { teamId: true },
+        });
+        if (!teamMembership) {
+          throw new TaskServiceError(
+            "You can only assign this task to a team you belong to",
+            403,
+            "TASK_TEAM_ACCESS_DENIED",
+          );
+        }
+      }
+    } else if (!isOwnerOrAdmin) {
+      throw new TaskServiceError(
+        "A task must be assigned to one of your teams",
+        403,
+        "TASK_TEAM_REQUIRED",
+      );
+    }
+
+    const nextAssigneeId =
+      input.assignedToId !== undefined ? input.assignedToId?.trim() || null : task.assignedToId;
+
+    if (input.assignedToId !== undefined && nextAssigneeId) {
       const assignee = await tx.projectMember.findUnique({
         where: {
           projectId_userId: {
             projectId: task.projectId,
-            userId: input.assignedToId,
+            userId: nextAssigneeId,
           },
         },
-        select: {
-          id: true,
-        },
+        select: { id: true },
       });
-
       if (!assignee) {
         throw new TaskServiceError(
           "Assignee must be a member of this project",
           400,
           "INVALID_ASSIGNEE",
+        );
+      }
+    }
+
+    if (nextAssigneeId && nextTeamId) {
+      const teamAssignee = await tx.projectTeamMember.findUnique({
+        where: { teamId_userId: { teamId: nextTeamId, userId: nextAssigneeId } },
+        select: { userId: true },
+      });
+      if (!teamAssignee) {
+        throw new TaskServiceError(
+          "The assignee must belong to the task's team",
+          400,
+          "ASSIGNEE_NOT_TEAM_MEMBER",
         );
       }
     }
@@ -626,25 +693,11 @@ export const updateTask = async (
     }
 
     if (input.featureId !== undefined) {
-      if (input.featureId !== null) {
-        const feature = await tx.projectFeature.findFirst({
-          where: {
-            id: input.featureId,
-            projectId: task.projectId,
-          },
-          select: { id: true },
-        });
-
-        if (!feature) {
-          throw new TaskServiceError(
-            "Feature must belong to this project",
-            400,
-            "INVALID_MILESTONE",
-          );
-        }
-      }
-
       data.featureId = input.featureId;
+    }
+
+    if (input.teamId !== undefined || (input.featureId !== undefined && task.teamId === null)) {
+      data.teamId = nextTeamId;
     }
 
     // 6. Update and return the task.
@@ -665,6 +718,8 @@ export const updateTask = async (
         feature: {
           select: { id: true, name: true },
         },
+        teamId: true,
+        team: { select: { id: true, name: true, leadUserId: true } },
         createdAt: true,
         updatedAt: true,
 
@@ -728,6 +783,10 @@ export const updateTask = async (
           featureName: updatedTask.feature?.name ?? null,
           previousFeatureId: task.featureId,
           previousFeatureName: task.feature?.name ?? null,
+          teamId: updatedTask.teamId,
+          teamName: updatedTask.team?.name ?? null,
+          previousTeamId: task.teamId,
+          previousTeamName: task.team?.name ?? null,
           previousStatus: task.status,
           status: updatedTask.status,
           changedFields: Object.keys(input),
@@ -800,7 +859,7 @@ export const deleteTask = async (userId: string, taskId: string) => {
 
     const isOwnerOrAdmin = membership.role === 'OWNER' || membership.role === 'ADMIN'
 
-    const canDelete = isCreator || isOwnerOrAdmin
+    const canDelete = isCreator || isOwnerOrAdmin || task.team?.leadUserId === userId
 
     if(!canDelete){
        throw new TaskServiceError(
@@ -825,7 +884,7 @@ export const deleteTask = async (userId: string, taskId: string) => {
       await createActivity({
   projectId: task.project.id,
   actorId: userId,
-  action: "TASK_DELETE_FORBIDDEN",
+  action: "TASK_DELETED",
   entityType: "TASK",
   entityId: task.id,
   metadata: {
