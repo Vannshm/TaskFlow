@@ -52,8 +52,12 @@ export const CreateProjectFeature: RequestHandler = async (req, res, next) => {
     }
     const feature = await createProjectFeature(userId, projectId, {
       name: req.body.name,
-      description: req.body.description as string | null | undefined,
-      teamId: req.body.teamId as string | null | undefined,
+      ...(req.body.description !== undefined
+        ? { description: req.body.description as string | null }
+        : {}),
+      ...(req.body.teamId !== undefined
+        ? { teamId: req.body.teamId as string | null }
+        : {}),
     });
     return res.status(201).json({ success: true, message: "Feature created successfully", data: feature });
   } catch (error) {
