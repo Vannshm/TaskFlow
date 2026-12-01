@@ -131,6 +131,7 @@ export default function ProjectDetailsPage({
   const [editingFeature, setEditingFeature] = useState<ProjectFeature | null>(null);
   const [featureName, setFeatureName] = useState("");
   const [featureDescription, setFeatureDescription] = useState("");
+  const [featureTeamId, setFeatureTeamId] = useState("");
   const [featureError, setFeatureError] = useState("");
   const [savingFeature, setSavingFeature] = useState(false);
   const [featureActionId, setFeatureActionId] = useState<string | null>(null);
@@ -250,6 +251,7 @@ export default function ProjectDetailsPage({
     setEditingFeature(feature ?? null);
     setFeatureName(feature?.name ?? "");
     setFeatureDescription(feature?.description ?? "");
+    setFeatureTeamId(feature?.teamId ?? memberTeams[0]?.id ?? "");
     setFeatureError("");
     setShowFeatureForm(true);
   };
@@ -273,14 +275,18 @@ export default function ProjectDetailsPage({
     try {
       const payload = { name: normalizedName, description: featureDescription.trim() };
       if (editingFeature) {
-        await onUpdateFeature(editingFeature.id, payload);
+        await onUpdateFeature(editingFeature.id, {
+          ...payload,
+          ...(canManageFeatures ? { teamId: featureTeamId || null } : {}),
+        });
       } else {
-        await onCreateFeature(payload);
+        await onCreateFeature({ ...payload, teamId: featureTeamId || null });
       }
       setShowFeatureForm(false);
       setEditingFeature(null);
       setFeatureName("");
       setFeatureDescription("");
+      setFeatureTeamId("");
     } catch (error) {
       setFeatureError(error instanceof Error ? error.message : "Could not save feature.");
     } finally {
@@ -329,6 +335,14 @@ export default function ProjectDetailsPage({
     ? tasks
     : tasks.filter((task) => task.status === taskStatusFilter);
   const projectAdmins = project.members.filter((member) => member.role === "ADMIN");
+  const memberTeams = teams.filter((team) =>
+    team.members.some((member) => member.userId === currentUserId),
+  );
+  const canCreateFeature = canManageFeatures || memberTeams.length > 0;
+  const canEditFeature = (feature: ProjectFeature) =>
+    canManageFeatures ||
+    feature.createdBy.id === currentUserId ||
+    memberTeams.some((team) => team.id === feature.teamId);
   const canManageTeamRoster = (team: ProjectTeam) =>
     membership?.role === "OWNER" ||
     membership?.role === "ADMIN" ||
@@ -763,7 +777,7 @@ export default function ProjectDetailsPage({
                   {journeyPoints.map((point, index) => {
                     const actorName = point.event.actor?.name || "A teammate";
                     const taskTitle = point.event.metadata?.taskTitle?.trim() || "Completed a task";
-                    const featureName = point.event.metadata?.featureName?.trim();
+                    const featureName = point.event.metadata?.featureName?.trim() || point.event.metadata?.milestoneName?.trim();
                     return (
                       <article
                         className="tf-project-journey-card"
