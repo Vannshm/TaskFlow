@@ -766,7 +766,7 @@ export default function DashboardPage() {
     setTaskProjectId(preferredProjectId && taskCreationProjects.some((project) => project.id === preferredProjectId) ? preferredProjectId : taskCreationProjects[0]?.id || "");
     setTaskPriority("MEDIUM");
     setTaskDueDate("");
-    setTaskAssigneeId(user?.id || "");
+    setTaskAssigneeId(preferredTeamId ? "" : user?.id || "");
     setTaskFeatureId("");
     setTaskTeamId(preferredTeamId || "");
     setTaskFormError("");
@@ -1341,7 +1341,7 @@ export default function DashboardPage() {
                   currentUserId={user?.id || ""}
                   canCreateTask={Boolean(canCreateTaskInSelectedProject)}
                   features={projectFeatures}
-                  canManageFeatures={Boolean(canCreateTaskInSelectedProject)}
+                  canManageFeatures={selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN"}
                   teams={projectTeams}
                   teamsLoading={projectTeamsLoading}
                   teamsError={projectTeamsError}
@@ -1457,6 +1457,16 @@ export default function DashboardPage() {
                     const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
                     setProjectFeatures(items);
                   }}
+                  onAssignTaskTeam={async (taskId, teamId) => {
+                    const updated = await apiRequest<Pick<ProjectTask, "teamId" | "team">>(`/tasks/${taskId}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ teamId }),
+                    });
+                    setProjectTasks((current) => current.map((task) => task.id === taskId
+                      ? { ...task, teamId: updated.teamId, team: updated.team }
+                      : task));
+                  }}
+                  onCreateTeamTask={(teamId) => openCreateTask(selectedProject.id, teamId)}
                   onOpenTaskDiscussion={(task) => setDiscussionTask({
                     id: task.id,
                     title: task.title,
