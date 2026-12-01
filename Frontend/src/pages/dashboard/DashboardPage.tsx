@@ -448,40 +448,6 @@ export default function DashboardPage() {
   }, [projectId, view]);
 
   useEffect(() => {
-    if (!showCreateTask || !taskProjectId) {
-      setTaskFeatures([]);
-      setTaskTeams([]);
-      return;
-    }
-
-    let cancelled = false;
-    setTaskFeatures([]);
-    setTaskTeams([]);
-    Promise.all([
-      apiRequest<ProjectFeature[]>(`/feature/projects/${taskProjectId}`),
-      apiRequest<ProjectTeam[]>(`/team/projects/${taskProjectId}`),
-    ])
-      .then(([featureItems, teamItems]) => {
-        if (cancelled) return;
-        setTaskFeatures(featureItems);
-        setTaskTeams(teamItems);
-        const memberTeam = teamItems.find((team) =>
-          team.members.some((member) => member.userId === user?.id),
-        );
-        setTaskTeamId((current) => current || memberTeam?.id || "");
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setTaskFormError(error instanceof Error ? error.message : "Could not load Features and teams.");
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [showCreateTask, taskProjectId, user?.id]);
-
-  useEffect(() => {
     if (!projectId || view !== "project") {
       setProjectJourney([]);
       return;
