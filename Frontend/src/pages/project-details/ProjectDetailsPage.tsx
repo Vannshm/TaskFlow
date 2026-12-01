@@ -645,7 +645,10 @@ export default function ProjectDetailsPage({
               {teams.map((team) => {
                 const teamTasks = tasks.filter((task) => task.teamId === team.id);
                 const completedTeamTasks = teamTasks.filter((task) => task.status === "COMPLETED").length;
-                const teamFeatures = features.filter((feature) => feature.teamId === team.id);
+                const teamFeatures = features.filter((feature) =>
+                  feature.teamId === team.id ||
+                  tasks.some((task) => task.teamId === team.id && task.featureId === feature.id),
+                );
                 const canCreateForTeam = canCreateTask && (
                   canManageFeatures || team.members.some((member) => member.userId === currentUserId)
                 );
@@ -908,7 +911,7 @@ export default function ProjectDetailsPage({
                 </button>
               </div>
               <label htmlFor="tf-feature-name">Name</label>
-              <input id="tf-feature-name" value={featureName} onChange={(event) => setFeatureName(event.target.value)} maxLength={100} placeholder="e.g. Backend development" required />
+              <input id="tf-feature-name" value={featureName} onChange={(event) => setFeatureName(event.target.value)} maxLength={100} placeholder="e.g. User authentication" required />
               <label htmlFor="tf-feature-description">Description <span>Optional</span></label>
               <textarea id="tf-feature-description" value={featureDescription} onChange={(event) => setFeatureDescription(event.target.value)} maxLength={2000} rows={2} placeholder="Describe the outcome this feature should deliver." />
               <label htmlFor="tf-feature-team">Owning team <span>{canManageFeatures ? "Optional" : "Required"}</span></label>
