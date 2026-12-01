@@ -24,6 +24,7 @@ import {
   Avatar,
   type Project,
   type ProjectMilestone,
+  type ProjectTeam,
   type ProjectTask,
 } from "../projects/Projects";
 import { formatDate, statusLabel } from "../projects/projectUtils";
@@ -56,6 +57,11 @@ interface ProjectDetailsPageProps {
   canManageMilestones: boolean;
   activities: ProjectWorkspaceActivity[];
   journeyEvents: ProjectJourneyEvent[];
+  teams: ProjectTeam[];
+  teamsLoading: boolean;
+  teamsError: string;
+  canManageTeams: boolean;
+  onRefreshTeams: () => Promise<void>;
   unreadNotifications: number;
   pendingInvitations: number;
   onBackToProjects: () => void;
@@ -70,9 +76,14 @@ interface ProjectDetailsPageProps {
   onDeleteMilestone: (milestoneId: string) => Promise<void>;
   onReorderMilestones: (orderedIds: string[]) => Promise<void>;
   onAssignTaskMilestone: (taskId: string, milestoneId: string | null) => Promise<void>;
+  onCreateTeam: (payload: { name: string; description: string; leadUserId: string | null }) => Promise<void>;
+  onUpdateTeam: (teamId: string, payload: { name?: string; description?: string; leadUserId?: string | null }) => Promise<void>;
+  onDeleteTeam: (teamId: string) => Promise<void>;
+  onAddTeamMember: (teamId: string, userId: string) => Promise<void>;
+  onRemoveTeamMember: (teamId: string, userId: string) => Promise<void>;
 }
 
-type DetailsTab = "overview" | "journey" | "tasks" | "milestones" | "members";
+type DetailsTab = "overview" | "teams" | "journey" | "tasks" | "milestones" | "members";
 type TaskStatusFilter = "ALL" | ProjectTask["status"];
 
 export default function ProjectDetailsPage({
@@ -84,6 +95,11 @@ export default function ProjectDetailsPage({
   canManageMilestones,
   activities,
   journeyEvents,
+  teams,
+  teamsLoading,
+  teamsError,
+  canManageTeams,
+  onRefreshTeams,
   unreadNotifications,
   pendingInvitations,
   onBackToProjects,
@@ -98,6 +114,11 @@ export default function ProjectDetailsPage({
   onDeleteMilestone,
   onReorderMilestones,
   onAssignTaskMilestone,
+  onCreateTeam,
+  onUpdateTeam,
+  onDeleteTeam,
+  onAddTeamMember,
+  onRemoveTeamMember,
 }: ProjectDetailsPageProps) {
   const [activeTab, setActiveTab] = useState<DetailsTab>("overview");
   const [taskStatusFilter, setTaskStatusFilter] = useState<TaskStatusFilter>("ALL");
@@ -108,6 +129,117 @@ export default function ProjectDetailsPage({
   const [milestoneError, setMilestoneError] = useState("");
   const [savingMilestone, setSavingMilestone] = useState(false);
   const [milestoneActionId, setMilestoneActionId] = useState<string | null>(null);
+  const [showTeamForm, setShowTeamForm] = useState(false);
+  const [editingTeam, setEditingTeam] = useState<ProjectTeam | null>(null);
+  const [teamName, setTeamName] = useState("");
+  const [teamDescription, setTeamDescription] = useState("");
+  const [teamLeadUserId, setTeamLeadUserId] = useState("");
+  const [teamFormError, setTeamFormError] = useState("");
+  const [teamError, setTeamError] = useState("");
+  const [savingTeam, setSavingTeam] = useState(false);
+  const [teamActionId, setTeamActionId] = useState<string | null>(null);
+  const [selectedTeamMembers, setSelectedTeamMembers] = useState<Record<string, string>>({});
+
+  const openTeamForm = (team?: ProjectTeam) => {
+    setEditingTeam(team ?? null);
+    setTeamName(team?.name ?? "");
+    setTeamDescription(team?.description ?? "");
+    setTeamLeadUserId(team?.leadUserId ?? "");
+    setTeamFormError("");
+    setShowTeamForm(true);
+  };
+
+  const closeTeamForm = () => {
+    if (savingTeam) return;
+    setShowTeamForm(false);
+    setEditingTeam(null);
+    setTeamFormError("");
+  };
+
+  const submitTeam = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedName = teamName.trim();
+    if (!normalizedName) {
+      setTeamFormError("Team name is required.");
+      return;
+    }
+
+    setSavingTeam(true);
+    setTeamFormError("");
+    try {
+      const payload = {
+        name: normalizedName,
+        description: teamDescription.trim(),
+        leadUserId: teamLeadUserId || null,
+      };
+      if (editingTeam) {
+        await onUpdateTeam(editingTeam.id, payload);
+      } else {
+        await onCreateTeam(payload);
+      }
+      setShowTeamForm(false);
+      setEditingTeam(null);
+      setTeamName("");
+      setTeamDescription("");
+      setTeamLeadUserId("");
+    } catch (error) {
+      setTeamFormError(error instanceof Error ? error.message : "Could not save team.");
+    } finally {
+      setSavingTeam(false);
+    }
+  };
+
+  const deleteTeam = async (team: ProjectTeam) => {
+    if (!window.confirm(`Delete the ${team.name} team? Team membership records will be removed, but project members and their tasks will remain.`)) return;
+    setTeamActionId(team.id);
+    setTeamError("");
+    try {
+      await onDeleteTeam(team.id);
+    } catch (error) {
+      setTeamError(error instanceof Error ? error.message : "Could not delete team.");
+    } finally {
+      setTeamActionId(null);
+    }
+  };
+
+  const assignTeamLead = async (team: ProjectTeam, leadUserId: string) => {
+    setTeamActionId(team.id);
+    setTeamError("");
+    try {
+      await onUpdateTeam(team.id, { leadUserId: leadUserId || null });
+    } catch (error) {
+      setTeamError(error instanceof Error ? error.message : "Could not update team lead.");
+    } finally {
+      setTeamActionId(null);
+    }
+  };
+
+  const addTeamMember = async (team: ProjectTeam) => {
+    const memberUserId = selectedTeamMembers[team.id];
+    if (!memberUserId) return;
+    setTeamActionId(team.id);
+    setTeamError("");
+    try {
+      await onAddTeamMember(team.id, memberUserId);
+      setSelectedTeamMembers((current) => ({ ...current, [team.id]: "" }));
+    } catch (error) {
+      setTeamError(error instanceof Error ? error.message : "Could not add team member.");
+    } finally {
+      setTeamActionId(null);
+    }
+  };
+
+  const removeTeamMember = async (team: ProjectTeam, memberUserId: string) => {
+    setTeamActionId(team.id);
+    setTeamError("");
+    try {
+      await onRemoveTeamMember(team.id, memberUserId);
+    } catch (error) {
+      setTeamError(error instanceof Error ? error.message : "Could not remove team member.");
+    } finally {
+      setTeamActionId(null);
+    }
+  };
 
   const openMilestoneForm = (milestone?: ProjectMilestone) => {
     setEditingMilestone(milestone ?? null);
@@ -191,6 +323,11 @@ export default function ProjectDetailsPage({
   const visibleTasks = taskStatusFilter === "ALL"
     ? tasks
     : tasks.filter((task) => task.status === taskStatusFilter);
+  const projectAdmins = project.members.filter((member) => member.role === "ADMIN");
+  const canManageTeamRoster = (team: ProjectTeam) =>
+    membership?.role === "OWNER" ||
+    membership?.role === "ADMIN" ||
+    team.leadUserId === currentUserId;
   const journeyCanvasWidth = Math.max(720, journeyEvents.length * 220 + 40);
   const journeyPoints = journeyEvents.map((event, index) => ({
     event,
@@ -292,6 +429,9 @@ export default function ProjectDetailsPage({
       <div className="tf-project-workspace-tabs" role="tablist" aria-label="Project sections">
         <button type="button" role="tab" aria-selected={activeTab === "overview"} className={activeTab === "overview" ? "active" : ""} onClick={() => setActiveTab("overview")}>
           Overview
+        </button>
+        <button type="button" role="tab" aria-selected={activeTab === "teams"} className={activeTab === "teams" ? "active" : ""} onClick={() => setActiveTab("teams")}>
+          Teams <span>{teams.length}</span>
         </button>
         <button type="button" role="tab" aria-selected={activeTab === "journey"} className={activeTab === "journey" ? "active" : ""} onClick={() => setActiveTab("journey")}>
           Journey <span>{journeyEvents.length}</span>
@@ -395,6 +535,192 @@ export default function ProjectDetailsPage({
             </section>
           </div>
         </>
+      )}
+
+      {activeTab === "teams" && (
+        <section className="tf-panel tf-project-teams-panel">
+          <div className="tf-panel-heading">
+            <div>
+              <h2>Project teams</h2>
+              <p>Organize project members into groups with a clear team lead and shared responsibility.</p>
+            </div>
+            {canManageTeams && project.status === "ACTIVE" && (
+              <button className="tf-primary-button tf-small-button" type="button" onClick={() => openTeamForm()}>
+                <Plus size={14} /> Create team
+              </button>
+            )}
+          </div>
+          <p className="tf-project-teams-access-note">
+            Every project member can view all teams. People can belong to more than one team.
+          </p>
+
+          {teamError && <p className="tf-form-error">{teamError}</p>}
+
+          {showTeamForm && canManageTeams && (
+            <form className="tf-milestone-form tf-team-form" onSubmit={submitTeam}>
+              <div className="tf-milestone-form-heading">
+                <strong>{editingTeam ? "Edit team" : "Create a project team"}</strong>
+                <button type="button" className="tf-modal-close" aria-label="Close team form" onClick={closeTeamForm} disabled={savingTeam}>
+                  <X size={15} />
+                </button>
+              </div>
+              <label htmlFor="tf-team-name">Team name</label>
+              <input id="tf-team-name" value={teamName} onChange={(event) => setTeamName(event.target.value)} maxLength={100} placeholder="e.g. Authentication team" required />
+              <label htmlFor="tf-team-description">What is this team responsible for? <span>Optional</span></label>
+              <textarea id="tf-team-description" value={teamDescription} onChange={(event) => setTeamDescription(event.target.value)} maxLength={2000} rows={2} placeholder="Describe the team's area of responsibility." />
+              <label htmlFor="tf-team-lead">Team lead <span>Project Admin only</span></label>
+              <select id="tf-team-lead" value={teamLeadUserId} onChange={(event) => setTeamLeadUserId(event.target.value)}>
+                <option value="">Assign later</option>
+                {projectAdmins.map((admin) => (
+                  <option key={admin.user.id} value={admin.user.id}>{admin.user.name} · Admin</option>
+                ))}
+              </select>
+              {projectAdmins.length === 0 && (
+                <small className="tf-team-form-hint">There are no project Admins available yet. Invite or promote an Admin before assigning a team lead.</small>
+              )}
+              {teamFormError && <p className="tf-form-error">{teamFormError}</p>}
+              <div className="tf-modal-actions">
+                <button type="button" className="tf-secondary-button" onClick={closeTeamForm} disabled={savingTeam}>Cancel</button>
+                <button type="submit" className="tf-primary-button" disabled={savingTeam}>{savingTeam ? "Saving…" : editingTeam ? "Save team" : "Create team"}</button>
+              </div>
+            </form>
+          )}
+
+          {teamsLoading ? (
+            <div className="tf-project-empty tf-project-teams-empty">
+              <Users size={22} />
+              <strong>Loading project teams…</strong>
+              <span>Fetching the teams and their current membership.</span>
+            </div>
+          ) : teamsError ? (
+            <div className="tf-project-empty tf-project-teams-empty">
+              <Users size={22} />
+              <strong>Could not load project teams</strong>
+              <span>{teamsError}</span>
+              <button type="button" className="tf-secondary-button tf-small-button" onClick={() => void onRefreshTeams()}>Try again</button>
+            </div>
+          ) : teams.length === 0 ? (
+            <div className="tf-project-empty tf-project-teams-empty">
+              <Users size={22} />
+              <strong>No teams created yet</strong>
+              <span>{canManageTeams ? "Create your first team, then assign a project Admin as its lead and add project members." : "Teams created by the project owner will appear here."}</span>
+            </div>
+          ) : (
+            <div className="tf-project-team-list">
+              {teams.map((team) => {
+                const canManageRoster = canManageTeamRoster(team) && project.status === "ACTIVE";
+                const availableMembers = project.members.filter(
+                  (member) => !team.members.some((teamMember) => teamMember.userId === member.user.id),
+                );
+                return (
+                  <article className="tf-project-team-card" key={team.id}>
+                    <div className="tf-project-team-card-header">
+                      <div className="tf-project-team-card-title">
+                        <span className="tf-project-team-icon"><Users size={17} /></span>
+                        <div>
+                          <h3>{team.name}</h3>
+                          <small>{team.members.length} {team.members.length === 1 ? "member" : "members"}</small>
+                        </div>
+                      </div>
+                      {canManageTeams && project.status === "ACTIVE" && (
+                        <div className="tf-project-team-actions">
+                          <button type="button" title="Edit team" aria-label={`Edit ${team.name}`} onClick={() => openTeamForm(team)}><Pencil size={14} /></button>
+                          <button type="button" title="Delete team" aria-label={`Delete ${team.name}`} className="danger" disabled={teamActionId === team.id} onClick={() => void deleteTeam(team)}><Trash2 size={14} /></button>
+                        </div>
+                      )}
+                    </div>
+                    {team.description && <p className="tf-project-team-description">{team.description}</p>}
+
+                    <div className="tf-project-team-lead">
+                      <div>
+                        <small>TEAM LEAD</small>
+                        {team.lead ? (
+                          <div className="tf-project-team-lead-person">
+                            <Avatar user={team.lead} size="sm" />
+                            <strong>{team.lead.name}</strong>
+                            <span>Project Admin</span>
+                          </div>
+                        ) : (
+                          <span className="tf-project-team-unassigned">No team lead assigned</span>
+                        )}
+                      </div>
+                      {canManageTeams && project.status === "ACTIVE" && (
+                        <select
+                          aria-label={`Team lead for ${team.name}`}
+                          value={team.leadUserId ?? ""}
+                          disabled={teamActionId === team.id}
+                          onChange={(event) => void assignTeamLead(team, event.target.value)}
+                        >
+                          <option value="">Unassigned</option>
+                          {projectAdmins.map((admin) => (
+                            <option key={admin.user.id} value={admin.user.id}>{admin.user.name}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+
+                    <div className="tf-project-team-members-heading">
+                      <strong>Team members</strong>
+                      {canManageRoster && <span>Managed by owner, admins or team lead</span>}
+                    </div>
+                    {team.members.length === 0 ? (
+                      <div className="tf-project-team-no-members">No members have been added to this team yet.</div>
+                    ) : (
+                      <div className="tf-project-team-member-list">
+                        {team.members.map((member) => (
+                          <div className="tf-project-team-member" key={member.userId}>
+                            <Avatar user={member.user} size="sm" />
+                            <div className="tf-project-team-member-copy">
+                              <strong>{member.user.name}{member.userId === currentUserId ? " (you)" : ""}</strong>
+                              <small>{member.projectRole.toLowerCase()}</small>
+                            </div>
+                            {team.leadUserId === member.userId && <span className="tf-project-team-lead-badge"><ShieldCheck size={11} /> Lead</span>}
+                            {canManageRoster && team.leadUserId !== member.userId && (
+                              <button
+                                type="button"
+                                className="tf-project-team-remove"
+                                title={`Remove ${member.user.name} from ${team.name}`}
+                                aria-label={`Remove ${member.user.name} from ${team.name}`}
+                                disabled={teamActionId === team.id}
+                                onClick={() => void removeTeamMember(team, member.userId)}
+                              >
+                                <X size={13} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {canManageRoster && (
+                      <div className="tf-project-team-add-member">
+                        <select
+                          aria-label={`Add member to ${team.name}`}
+                          value={selectedTeamMembers[team.id] ?? ""}
+                          disabled={availableMembers.length === 0 || teamActionId === team.id}
+                          onChange={(event) => setSelectedTeamMembers((current) => ({ ...current, [team.id]: event.target.value }))}
+                        >
+                          <option value="">{availableMembers.length === 0 ? "All project members are in this team" : "Choose a project member"}</option>
+                          {availableMembers.map((member) => (
+                            <option key={member.user.id} value={member.user.id}>{member.user.name} · {member.role.toLowerCase()}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="tf-secondary-button tf-small-button"
+                          disabled={!selectedTeamMembers[team.id] || teamActionId === team.id}
+                          onClick={() => void addTeamMember(team)}
+                        >
+                          <Plus size={13} /> Add member
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
 
       {activeTab === "journey" && (

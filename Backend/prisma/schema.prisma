@@ -64,6 +64,7 @@ enum ActivityEntityType {
   INVITATION
   TASK
   COMMENT
+  TEAM
 }
 
 // ==========================================
@@ -109,6 +110,11 @@ model User {
 
   // Project milestones created by this user
   createdMilestones ProjectMilestone[] @relation("MilestoneCreator")
+
+  // Project teams created, led, or joined by this user
+  createdTeams ProjectTeam[] @relation("ProjectTeamCreator")
+  ledTeams ProjectTeam[] @relation("ProjectTeamLead")
+  teamMemberships ProjectTeamMember[] @relation("ProjectTeamMemberUser")
 }
 
 // ==========================================
@@ -136,6 +142,8 @@ model Project {
   invitations Invitation[]
 
   milestones ProjectMilestone[]
+
+  teams ProjectTeam[]
 
   notifications Notification[] @relation("ProjectNotifications")
 
@@ -165,6 +173,43 @@ model ProjectMember {
   @@unique([projectId, userId])
   @@index([userId])
   @@index([projectId, role])
+}
+
+// ==========================================
+// PROJECT TEAMS
+// ==========================================
+
+model ProjectTeam {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @db.Uuid
+  createdById String   @db.Uuid
+  leadUserId  String?  @db.Uuid
+  name        String   @db.VarChar(100)
+  description String?  @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User    @relation("ProjectTeamCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  lead      User?   @relation("ProjectTeamLead", fields: [leadUserId], references: [id], onDelete: SetNull)
+  members   ProjectTeamMember[]
+
+  @@unique([projectId, name])
+  @@index([projectId, createdAt])
+  @@index([leadUserId])
+}
+
+model ProjectTeamMember {
+  teamId   String   @db.Uuid
+  userId   String   @db.Uuid
+  joinedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  team ProjectTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User        @relation("ProjectTeamMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([userId])
 }
 
 // ==========================================

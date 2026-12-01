@@ -5,8 +5,8 @@ import { authMiddleware } from '../../middleware/auth.middleware';
 import { GetMembers, UpdateMember, DeleteMember } from './member.controller';
 
 route.get('/projects/:projectId/members',authMiddleware,GetMembers);
-route.get('/projects/:projectId/members/:userId',authMiddleware,UpdateMember); // not tested
-route.delete('/projects/:projectId/members/:userId',authMiddleware,DeleteMember); // not tested
+route.patch('/projects/:projectId/members/:memberId',authMiddleware,UpdateMember);
+route.delete('/projects/:projectId/members/:memberId',authMiddleware,DeleteMember);
 
 
 export default route;

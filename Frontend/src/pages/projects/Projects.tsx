@@ -41,6 +41,26 @@ export interface ProjectMilestone {
   createdBy: Pick<User, "id" | "name" | "avatarUrl">;
 }
 
+export interface ProjectTeamMember {
+  userId: string;
+  joinedAt: string;
+  user: User;
+  projectRole: "OWNER" | "ADMIN" | "MEMBER";
+}
+
+export interface ProjectTeam {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  leadUserId: string | null;
+  lead: Pick<User, "id" | "name" | "avatarUrl"> | null;
+  createdBy: Pick<User, "id" | "name" | "avatarUrl">;
+  createdAt: string;
+  updatedAt: string;
+  members: ProjectTeamMember[];
+}
+
 export interface ProjectTask {
   id: string;
   title: string;

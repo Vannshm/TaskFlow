@@ -252,3 +252,57 @@
   .tf-project-journey-card { width: 165px; }
   .tf-project-journey-card-person time { font-size: 6px; }
 }
+
+/* Project teams */
+.tf-project-teams-panel { padding: 18px; }
+.tf-project-teams-access-note { margin: -3px 0 10px; color: #8b96a5; font-size: 9px; line-height: 1.5; }
+.tf-project-teams-empty { min-height: 175px; padding: 16px; }
+.tf-project-team-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.tf-project-team-card { min-width: 0; padding: 15px; border: 1px solid #e9edf3; border-radius: 11px; background: #fff; }
+.tf-project-team-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.tf-project-team-card-title { min-width: 0; display: flex; align-items: center; gap: 9px; }
+.tf-project-team-icon { width: 34px; height: 34px; flex: 0 0 34px; display: grid; place-items: center; border-radius: 9px; color: #4e83c6; background: #eff5fd; }
+.tf-project-team-card-title h3 { margin: 0; overflow-wrap: anywhere; color: #465365; font-size: 12px; font-weight: 750; }
+.tf-project-team-card-title small { display: block; margin-top: 3px; color: #9aa4b1; font-size: 8px; }
+.tf-project-team-actions { display: flex; gap: 4px; }
+.tf-project-team-actions button { width: 27px; height: 27px; display: grid; place-items: center; border: 1px solid #edf0f4; border-radius: 7px; color: #7e8999; background: #fff; cursor: pointer; }
+.tf-project-team-actions button:hover { border-color: #d8e6f8; color: #3f7bc5; background: #f7faff; }
+.tf-project-team-actions button.danger:hover { border-color: #f2d7d7; color: #c34e56; background: #fff7f7; }
+.tf-project-team-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.tf-project-team-description { margin: 10px 0 0; color: #788596; font-size: 9px; line-height: 1.55; white-space: pre-wrap; }
+.tf-project-team-lead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 13px; padding: 10px 0; border-top: 1px solid #f0f2f5; border-bottom: 1px solid #f0f2f5; }
+.tf-project-team-lead > div { min-width: 0; }
+.tf-project-team-lead > div > small { display: block; margin-bottom: 6px; color: #9aa4b1; font-size: 7px; font-weight: 800; letter-spacing: .08em; }
+.tf-project-team-lead-person { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.tf-project-team-lead-person strong { overflow: hidden; color: #4d5a6b; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.tf-project-team-lead-person > span:last-child { flex: 0 0 auto; padding: 3px 6px; border-radius: 12px; color: #6a89b1; background: #f0f5fb; font-size: 7px; }
+.tf-project-team-unassigned { color: #a1aab6; font-size: 9px; }
+.tf-project-team-lead select, .tf-project-team-add-member select, .tf-team-form select { min-width: 0; max-width: 100%; padding: 7px 8px; border: 1px solid #e7ebf1; border-radius: 7px; color: #667487; background: #fff; font-size: 9px; }
+.tf-project-team-members-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 5px; }
+.tf-project-team-members-heading strong { color: #556173; font-size: 9px; }
+.tf-project-team-members-heading span { color: #a0a9b5; font-size: 7px; text-align: right; }
+.tf-project-team-member-list { display: grid; gap: 2px; }
+.tf-project-team-member { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 1px; }
+.tf-project-team-member-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.tf-project-team-member-copy strong { overflow: hidden; color: #536072; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.tf-project-team-member-copy small { color: #a1aab6; font-size: 7px; text-transform: capitalize; }
+.tf-project-team-lead-badge { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; padding: 3px 6px; border: 1px solid #e3ecf8; border-radius: 12px; color: #6485b0; background: #f6f9fe; font-size: 7px; }
+.tf-project-team-remove { width: 23px; height: 23px; flex: 0 0 23px; display: grid; place-items: center; border: 0; border-radius: 6px; color: #9aa4b1; background: transparent; cursor: pointer; }
+.tf-project-team-remove:hover:not(:disabled) { color: #c44d56; background: #fff2f2; }
+.tf-project-team-remove:disabled { opacity: .4; cursor: not-allowed; }
+.tf-project-team-no-members { padding: 12px 0; color: #9ba5b1; font-size: 8px; }
+.tf-project-team-add-member { display: flex; align-items: center; gap: 7px; margin-top: 9px; padding-top: 10px; border-top: 1px solid #f0f2f5; }
+.tf-project-team-add-member select { flex: 1; }
+.tf-project-team-add-member button { flex: 0 0 auto; }
+.tf-team-form select { width: 100%; }
+.tf-team-form .tf-team-form-hint { color: #9ba5b1; font-size: 8px; }
+@media (max-width: 850px) {
+  .tf-project-team-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  .tf-project-team-card { padding: 12px; }
+  .tf-project-team-add-member { align-items: stretch; flex-direction: column; }
+  .tf-project-team-add-member button { justify-content: center; }
+  .tf-project-team-lead { align-items: flex-start; flex-direction: column; }
+  .tf-project-team-lead select { width: 100%; }
+}

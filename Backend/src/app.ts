@@ -11,6 +11,7 @@ import notification from './modules/notification/notification.route'
 import activity from './modules/activity/activity.route'
 import dashboard from './modules/dashboard/dashboard.route'
 import milestone from './modules/milestones/milestone.route'
+import teams from './modules/teams/team.route'
 import { avatarDirectory } from './modules/users/avatarStorage'
 
 const app = express()
@@ -30,5 +31,6 @@ app.use('/api/notifications',notification)
 app.use('/api/activity',activity)
 app.use('/api/dashboard',dashboard)
 app.use('/api/milestone',milestone)
+app.use('/api/team',teams)
 
 export default app;
