@@ -251,7 +251,7 @@ export default function ProjectDetailsPage({
     setEditingFeature(feature ?? null);
     setFeatureName(feature?.name ?? "");
     setFeatureDescription(feature?.description ?? "");
-    setFeatureTeamId(feature?.teamId ?? memberTeams[0]?.id ?? "");
+    setFeatureTeamId(feature?.teamId ?? (canManageFeatures ? "" : memberTeams[0]?.id ?? ""));
     setFeatureError("");
     setShowFeatureForm(true);
   };
