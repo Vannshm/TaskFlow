@@ -1,4 +1,4 @@
-import type { NextFunction, Request, RequestHandler, Response } from "express";
+import type { NextFunction, RequestHandler, Response } from "express";
 import {
   addProjectTeamMember,
   createProjectTeam,
@@ -22,11 +22,8 @@ const handleError = (error: unknown, res: Response, next: NextFunction) => {
   return next(error);
 };
 
-const validateIds = (projectId: unknown, teamId?: unknown) => {
-  if (typeof projectId !== "string" || !UUID_PATTERN.test(projectId)) return false;
-  if (teamId !== undefined && (typeof teamId !== "string" || !UUID_PATTERN.test(teamId))) return false;
-  return true;
-};
+const isUuid = (value: unknown): value is string =>
+  typeof value === "string" && UUID_PATTERN.test(value);
 
 export const GetProjectTeams: RequestHandler = async (req, res, next) => {
   try {
@@ -34,7 +31,7 @@ export const GetProjectTeams: RequestHandler = async (req, res, next) => {
     if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     const { projectId } = req.params;
-    if (!validateIds(projectId)) {
+    if (!isUuid(projectId)) {
       return res.status(400).json({ success: false, message: "Invalid project ID" });
     }
 
@@ -88,7 +85,7 @@ export const UpdateProjectTeam: RequestHandler = async (req, res, next) => {
     if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     const { projectId, teamId } = req.params;
-    if (!validateIds(projectId, teamId)) {
+    if (!isUuid(projectId) || !isUuid(teamId)) {
       return res.status(400).json({ success: false, message: "Invalid project or team ID" });
     }
 
@@ -172,8 +169,7 @@ export const RemoveProjectTeamMember: RequestHandler = async (req, res, next) =>
     if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     const { projectId, teamId, memberUserId } = req.params;
-    if (!validateIds(projectId, teamId) ||
-        typeof memberUserId !== "string" || !UUID_PATTERN.test(memberUserId)) {
+    if (!isUuid(projectId) || !isUuid(teamId) || !isUuid(memberUserId)) {
       return res.status(400).json({ success: false, message: "Invalid project, team, or member ID" });
     }
 
