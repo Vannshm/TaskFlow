@@ -55,16 +55,6 @@ export const CreateTask: RequestHandler = async (req,res,next) => {
         message: "Invalid team ID",
       });
     }
-    if (
-      teamId !== undefined &&
-      teamId !== null &&
-      (typeof teamId !== "string" || !UUID_PATTERN.test(teamId))
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid team ID",
-      });
-    }
 
     const task = await createTask(userId,projectId,{
       title,
@@ -368,6 +358,16 @@ export const UpdateTask: RequestHandler = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: "Invalid feature ID",
+      });
+    }
+    if (
+      teamId !== undefined &&
+      teamId !== null &&
+      (typeof teamId !== "string" || !UUID_PATTERN.test(teamId))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team ID",
       });
     }
 
