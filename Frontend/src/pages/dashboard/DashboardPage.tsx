@@ -448,6 +448,40 @@ export default function DashboardPage() {
   }, [projectId, view]);
 
   useEffect(() => {
+    if (!showCreateTask || !taskProjectId) {
+      setTaskFeatures([]);
+      setTaskTeams([]);
+      return;
+    }
+
+    let cancelled = false;
+    setTaskFeatures([]);
+    setTaskTeams([]);
+    Promise.all([
+      apiRequest<ProjectFeature[]>(`/feature/projects/${taskProjectId}`),
+      apiRequest<ProjectTeam[]>(`/team/projects/${taskProjectId}`),
+    ])
+      .then(([featureItems, teamItems]) => {
+        if (cancelled) return;
+        setTaskFeatures(featureItems);
+        setTaskTeams(teamItems);
+        const memberTeam = teamItems.find((team) =>
+          team.members.some((member) => member.userId === user?.id),
+        );
+        setTaskTeamId((current) => current || memberTeam?.id || "");
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setTaskFormError(error instanceof Error ? error.message : "Could not load Features and teams.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showCreateTask, taskProjectId, user?.id]);
+
+  useEffect(() => {
     if (!projectId || view !== "project") {
       setProjectJourney([]);
       return;
@@ -580,6 +614,17 @@ export default function DashboardPage() {
   );
   const canCreateTask = taskCreationProjects.length > 0;
   const selectedTaskProject = taskCreationProjects.find((project) => project.id === taskProjectId);
+  const selectedTaskProjectMembership = selectedTaskProject?.members.find((member) => member.user.id === user?.id);
+  const canManageTaskProject = selectedTaskProjectMembership?.role === "OWNER" || selectedTaskProjectMembership?.role === "ADMIN";
+  const availableTaskTeams = canManageTaskProject
+    ? taskTeams
+    : taskTeams.filter((team) => team.members.some((member) => member.userId === user?.id));
+  const selectedTaskTeam = taskTeamId && taskTeamId !== "__none__"
+    ? availableTaskTeams.find((team) => team.id === taskTeamId)
+    : undefined;
+  const taskAssigneeOptions = selectedTaskTeam
+    ? selectedTaskTeam.members.map((member) => ({ user: member.user, role: member.projectRole }))
+    : selectedTaskProject?.members || [];
   const selectedProjectTasks = useMemo(
     () => projectTasks.filter((task) => task.project.id === projectId),
     [projectTasks, projectId],
