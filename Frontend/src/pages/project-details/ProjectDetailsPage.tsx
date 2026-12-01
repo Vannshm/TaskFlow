@@ -23,7 +23,7 @@ import {
 import {
   Avatar,
   type Project,
-  type ProjectMilestone,
+  type ProjectFeature,
   type ProjectTeam,
   type ProjectTask,
 } from "../projects/Projects";
@@ -44,6 +44,7 @@ interface ProjectJourneyEvent {
   actor: { id: string; name: string; avatarUrl: string | null } | null;
   metadata: {
     taskTitle?: string | null;
+    featureName?: string | null;
     milestoneName?: string | null;
   } | null;
 }
@@ -51,10 +52,10 @@ interface ProjectJourneyEvent {
 interface ProjectDetailsPageProps {
   project: Project;
   tasks: ProjectTask[];
-  milestones: ProjectMilestone[];
+  features: ProjectFeature[];
   currentUserId: string;
   canCreateTask: boolean;
-  canManageMilestones: boolean;
+  canManageFeatures: boolean;
   activities: ProjectWorkspaceActivity[];
   journeyEvents: ProjectJourneyEvent[];
   teams: ProjectTeam[];
@@ -71,11 +72,13 @@ interface ProjectDetailsPageProps {
   onOpenInvitations: () => void;
   onInviteMember: () => void;
   onOpenTaskDiscussion: (task: ProjectTask) => void;
-  onCreateMilestone: (payload: { name: string; description: string }) => Promise<void>;
-  onUpdateMilestone: (milestoneId: string, payload: { name: string; description: string }) => Promise<void>;
-  onDeleteMilestone: (milestoneId: string) => Promise<void>;
-  onReorderMilestones: (orderedIds: string[]) => Promise<void>;
-  onAssignTaskMilestone: (taskId: string, milestoneId: string | null) => Promise<void>;
+  onCreateFeature: (payload: { name: string; description: string; teamId: string | null }) => Promise<void>;
+  onUpdateFeature: (featureId: string, payload: { name?: string; description?: string; teamId?: string | null }) => Promise<void>;
+  onDeleteFeature: (featureId: string) => Promise<void>;
+  onReorderFeatures: (orderedIds: string[]) => Promise<void>;
+  onAssignTaskFeature: (taskId: string, featureId: string | null) => Promise<void>;
+  onAssignTaskTeam: (taskId: string, teamId: string | null) => Promise<void>;
+  onCreateTeamTask: (teamId: string) => void;
   onCreateTeam: (payload: { name: string; description: string; leadUserId: string | null }) => Promise<void>;
   onUpdateTeam: (teamId: string, payload: { name?: string; description?: string; leadUserId?: string | null }) => Promise<void>;
   onDeleteTeam: (teamId: string) => Promise<void>;
@@ -83,16 +86,16 @@ interface ProjectDetailsPageProps {
   onRemoveTeamMember: (teamId: string, userId: string) => Promise<void>;
 }
 
-type DetailsTab = "overview" | "teams" | "journey" | "tasks" | "milestones" | "members";
+type DetailsTab = "overview" | "teams" | "journey" | "tasks" | "features" | "members";
 type TaskStatusFilter = "ALL" | ProjectTask["status"];
 
 export default function ProjectDetailsPage({
   project,
   tasks,
-  milestones,
+  features,
   currentUserId,
   canCreateTask,
-  canManageMilestones,
+  canManageFeatures,
   activities,
   journeyEvents,
   teams,
@@ -109,11 +112,13 @@ export default function ProjectDetailsPage({
   onOpenInvitations,
   onInviteMember,
   onOpenTaskDiscussion,
-  onCreateMilestone,
-  onUpdateMilestone,
-  onDeleteMilestone,
-  onReorderMilestones,
-  onAssignTaskMilestone,
+  onCreateFeature,
+  onUpdateFeature,
+  onDeleteFeature,
+  onReorderFeatures,
+  onAssignTaskFeature,
+  onAssignTaskTeam,
+  onCreateTeamTask,
   onCreateTeam,
   onUpdateTeam,
   onDeleteTeam,
@@ -122,13 +127,13 @@ export default function ProjectDetailsPage({
 }: ProjectDetailsPageProps) {
   const [activeTab, setActiveTab] = useState<DetailsTab>("overview");
   const [taskStatusFilter, setTaskStatusFilter] = useState<TaskStatusFilter>("ALL");
-  const [showMilestoneForm, setShowMilestoneForm] = useState(false);
-  const [editingMilestone, setEditingMilestone] = useState<ProjectMilestone | null>(null);
-  const [milestoneName, setMilestoneName] = useState("");
-  const [milestoneDescription, setMilestoneDescription] = useState("");
-  const [milestoneError, setMilestoneError] = useState("");
-  const [savingMilestone, setSavingMilestone] = useState(false);
-  const [milestoneActionId, setMilestoneActionId] = useState<string | null>(null);
+  const [showFeatureForm, setShowFeatureForm] = useState(false);
+  const [editingFeature, setEditingFeature] = useState<ProjectFeature | null>(null);
+  const [featureName, setFeatureName] = useState("");
+  const [featureDescription, setFeatureDescription] = useState("");
+  const [featureError, setFeatureError] = useState("");
+  const [savingFeature, setSavingFeature] = useState(false);
+  const [featureActionId, setFeatureActionId] = useState<string | null>(null);
   const [showTeamForm, setShowTeamForm] = useState(false);
   const [editingTeam, setEditingTeam] = useState<ProjectTeam | null>(null);
   const [teamName, setTeamName] = useState("");
@@ -241,76 +246,76 @@ export default function ProjectDetailsPage({
     }
   };
 
-  const openMilestoneForm = (milestone?: ProjectMilestone) => {
-    setEditingMilestone(milestone ?? null);
-    setMilestoneName(milestone?.name ?? "");
-    setMilestoneDescription(milestone?.description ?? "");
-    setMilestoneError("");
-    setShowMilestoneForm(true);
+  const openFeatureForm = (feature?: ProjectFeature) => {
+    setEditingFeature(feature ?? null);
+    setFeatureName(feature?.name ?? "");
+    setFeatureDescription(feature?.description ?? "");
+    setFeatureError("");
+    setShowFeatureForm(true);
   };
 
-  const closeMilestoneForm = () => {
-    if (savingMilestone) return;
-    setShowMilestoneForm(false);
-    setEditingMilestone(null);
-    setMilestoneError("");
+  const closeFeatureForm = () => {
+    if (savingFeature) return;
+    setShowFeatureForm(false);
+    setEditingFeature(null);
+    setFeatureError("");
   };
 
-  const submitMilestone = async (event: FormEvent<HTMLFormElement>) => {
+  const submitFeature = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const normalizedName = milestoneName.trim();
+    const normalizedName = featureName.trim();
     if (!normalizedName) {
-      setMilestoneError("Milestone name is required.");
+      setFeatureError("Feature name is required.");
       return;
     }
-    setSavingMilestone(true);
-    setMilestoneError("");
+    setSavingFeature(true);
+    setFeatureError("");
     try {
-      const payload = { name: normalizedName, description: milestoneDescription.trim() };
-      if (editingMilestone) {
-        await onUpdateMilestone(editingMilestone.id, payload);
+      const payload = { name: normalizedName, description: featureDescription.trim() };
+      if (editingFeature) {
+        await onUpdateFeature(editingFeature.id, payload);
       } else {
-        await onCreateMilestone(payload);
+        await onCreateFeature(payload);
       }
-      setShowMilestoneForm(false);
-      setEditingMilestone(null);
-      setMilestoneName("");
-      setMilestoneDescription("");
+      setShowFeatureForm(false);
+      setEditingFeature(null);
+      setFeatureName("");
+      setFeatureDescription("");
     } catch (error) {
-      setMilestoneError(error instanceof Error ? error.message : "Could not save milestone.");
+      setFeatureError(error instanceof Error ? error.message : "Could not save feature.");
     } finally {
-      setSavingMilestone(false);
+      setSavingFeature(false);
     }
   };
 
-  const deleteMilestone = async (milestone: ProjectMilestone) => {
-    if (!window.confirm(`Delete "${milestone.name}"? Its tasks will remain in the project without a milestone.`)) return;
-    setMilestoneActionId(milestone.id);
+  const deleteFeature = async (feature: ProjectFeature) => {
+    if (!window.confirm(`Delete "${feature.name}"? Its tasks will remain in the project without a feature.`)) return;
+    setFeatureActionId(feature.id);
     try {
-      await onDeleteMilestone(milestone.id);
+      await onDeleteFeature(feature.id);
     } catch (error) {
-      setMilestoneError(error instanceof Error ? error.message : "Could not delete milestone.");
+      setFeatureError(error instanceof Error ? error.message : "Could not delete feature.");
     } finally {
-      setMilestoneActionId(null);
+      setFeatureActionId(null);
     }
   };
 
-  const moveMilestone = async (index: number, direction: -1 | 1) => {
+  const moveFeature = async (index: number, direction: -1 | 1) => {
     const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= milestones.length) return;
-    const next = [...milestones];
-    const currentMilestone = next[index];
-    const targetMilestone = next[targetIndex];
-    if (!currentMilestone || !targetMilestone) return;
-    next[index] = targetMilestone;
-    next[targetIndex] = currentMilestone;
-    setMilestoneActionId(currentMilestone.id);
+    if (targetIndex < 0 || targetIndex >= features.length) return;
+    const next = [...features];
+    const currentFeature = next[index];
+    const targetFeature = next[targetIndex];
+    if (!currentFeature || !targetFeature) return;
+    next[index] = targetFeature;
+    next[targetIndex] = currentFeature;
+    setFeatureActionId(currentFeature.id);
     try {
-      await onReorderMilestones(next.map((milestone) => milestone.id));
+      await onReorderFeatures(next.map((feature) => feature.id));
     } catch (error) {
-      setMilestoneError(error instanceof Error ? error.message : "Could not reorder milestones.");
+      setFeatureError(error instanceof Error ? error.message : "Could not reorder features.");
     } finally {
-      setMilestoneActionId(null);
+      setFeatureActionId(null);
     }
   };
 
@@ -366,19 +371,19 @@ export default function ProjectDetailsPage({
             {task.description?.trim() && (
               <p className="tf-project-work-task-description">{task.description}</p>
             )}
-            {task.milestone && !canManageMilestones && (
-              <span className="tf-project-task-milestone-label"><Flag size={11} /> {task.milestone.name}</span>
+            {task.feature && !canManageFeatures && (
+              <span className="tf-project-task-feature-label"><Flag size={11} /> {task.feature.name}</span>
             )}
-            {canManageMilestones && (
+            {canManageFeatures && (
               <select
-                className="tf-task-milestone-select"
-                aria-label={`Milestone for ${task.title}`}
-                value={task.milestoneId ?? ""}
-                onChange={(event) => void onAssignTaskMilestone(task.id, event.target.value || null)}
+                className="tf-task-feature-select"
+                aria-label={`Feature for ${task.title}`}
+                value={task.featureId ?? ""}
+                onChange={(event) => void onAssignTaskFeature(task.id, event.target.value || null)}
               >
-                <option value="">No milestone</option>
-                {milestones.map((milestone) => (
-                  <option key={milestone.id} value={milestone.id}>{milestone.name}</option>
+                <option value="">No feature</option>
+                {features.map((feature) => (
+                  <option key={feature.id} value={feature.id}>{feature.name}</option>
                 ))}
               </select>
             )}
@@ -439,8 +444,8 @@ export default function ProjectDetailsPage({
         <button type="button" role="tab" aria-selected={activeTab === "tasks"} className={activeTab === "tasks" ? "active" : ""} onClick={() => setActiveTab("tasks")}>
           Tasks <span>{tasks.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={activeTab === "milestones"} className={activeTab === "milestones" ? "active" : ""} onClick={() => setActiveTab("milestones")}>
-          Milestones <span>{milestones.length}</span>
+        <button type="button" role="tab" aria-selected={activeTab === "features"} className={activeTab === "features" ? "active" : ""} onClick={() => setActiveTab("features")}>
+          Features <span>{features.length}</span>
         </button>
         <button type="button" role="tab" aria-selected={activeTab === "members"} className={activeTab === "members" ? "active" : ""} onClick={() => setActiveTab("members")}>
           Members <span>{project.members.length}</span>
@@ -557,8 +562,8 @@ export default function ProjectDetailsPage({
           {teamError && <p className="tf-form-error">{teamError}</p>}
 
           {showTeamForm && canManageTeams && (
-            <form className="tf-milestone-form tf-team-form" onSubmit={submitTeam}>
-              <div className="tf-milestone-form-heading">
+            <form className="tf-feature-form tf-team-form" onSubmit={submitTeam}>
+              <div className="tf-feature-form-heading">
                 <strong>{editingTeam ? "Edit team" : "Create a project team"}</strong>
                 <button type="button" className="tf-modal-close" aria-label="Close team form" onClick={closeTeamForm} disabled={savingTeam}>
                   <X size={15} />
@@ -758,7 +763,7 @@ export default function ProjectDetailsPage({
                   {journeyPoints.map((point, index) => {
                     const actorName = point.event.actor?.name || "A teammate";
                     const taskTitle = point.event.metadata?.taskTitle?.trim() || "Completed a task";
-                    const milestoneName = point.event.metadata?.milestoneName?.trim();
+                    const featureName = point.event.metadata?.featureName?.trim();
                     return (
                       <article
                         className="tf-project-journey-card"
@@ -775,7 +780,7 @@ export default function ProjectDetailsPage({
                           <time dateTime={point.event.createdAt}>{formatDate(point.event.createdAt)}</time>
                         </div>
                         <p>completed <strong>{taskTitle}</strong></p>
-                        {milestoneName && <small>{milestoneName}</small>}
+                        {featureName && <small>{featureName}</small>}
                       </article>
                     );
                   })}
@@ -803,68 +808,68 @@ export default function ProjectDetailsPage({
         </section>
       )}
 
-      {activeTab === "milestones" && (
-        <section className="tf-panel tf-project-milestones-panel">
+      {activeTab === "features" && (
+        <section className="tf-panel tf-project-features-panel">
           <div className="tf-panel-heading">
             <div>
-              <h2>Project milestones</h2>
+              <h2>Project features</h2>
               <p>Organize work into clear stages and track each stage automatically.</p>
             </div>
-            {canManageMilestones && (
-              <button className="tf-primary-button tf-small-button" type="button" onClick={() => openMilestoneForm()}>
-                <Plus size={14} /> Add milestone
+            {canManageFeatures && (
+              <button className="tf-primary-button tf-small-button" type="button" onClick={() => openFeatureForm()}>
+                <Plus size={14} /> Add feature
               </button>
             )}
           </div>
 
-          {showMilestoneForm && canManageMilestones && (
-            <form className="tf-milestone-form" onSubmit={submitMilestone}>
-              <div className="tf-milestone-form-heading">
-                <strong>{editingMilestone ? "Edit milestone" : "New milestone"}</strong>
-                <button type="button" className="tf-modal-close" aria-label="Close milestone form" onClick={closeMilestoneForm} disabled={savingMilestone}>
+          {showFeatureForm && canManageFeatures && (
+            <form className="tf-feature-form" onSubmit={submitFeature}>
+              <div className="tf-feature-form-heading">
+                <strong>{editingFeature ? "Edit feature" : "New feature"}</strong>
+                <button type="button" className="tf-modal-close" aria-label="Close feature form" onClick={closeFeatureForm} disabled={savingFeature}>
                   <X size={15} />
                 </button>
               </div>
-              <label htmlFor="tf-milestone-name">Name</label>
-              <input id="tf-milestone-name" value={milestoneName} onChange={(event) => setMilestoneName(event.target.value)} maxLength={100} placeholder="e.g. Backend development" required />
-              <label htmlFor="tf-milestone-description">Description <span>Optional</span></label>
-              <textarea id="tf-milestone-description" value={milestoneDescription} onChange={(event) => setMilestoneDescription(event.target.value)} maxLength={2000} rows={2} placeholder="What belongs in this stage?" />
-              {milestoneError && <p className="tf-form-error">{milestoneError}</p>}
+              <label htmlFor="tf-feature-name">Name</label>
+              <input id="tf-feature-name" value={featureName} onChange={(event) => setFeatureName(event.target.value)} maxLength={100} placeholder="e.g. Backend development" required />
+              <label htmlFor="tf-feature-description">Description <span>Optional</span></label>
+              <textarea id="tf-feature-description" value={featureDescription} onChange={(event) => setFeatureDescription(event.target.value)} maxLength={2000} rows={2} placeholder="What belongs in this stage?" />
+              {featureError && <p className="tf-form-error">{featureError}</p>}
               <div className="tf-modal-actions">
-                <button type="button" className="tf-secondary-button" onClick={closeMilestoneForm} disabled={savingMilestone}>Cancel</button>
-                <button type="submit" className="tf-primary-button" disabled={savingMilestone}>{savingMilestone ? "Saving…" : editingMilestone ? "Save changes" : "Create milestone"}</button>
+                <button type="button" className="tf-secondary-button" onClick={closeFeatureForm} disabled={savingFeature}>Cancel</button>
+                <button type="submit" className="tf-primary-button" disabled={savingFeature}>{savingFeature ? "Saving…" : editingFeature ? "Save changes" : "Create feature"}</button>
               </div>
             </form>
           )}
 
-          {!showMilestoneForm && milestoneError && <p className="tf-form-error">{milestoneError}</p>}
+          {!showFeatureForm && featureError && <p className="tf-form-error">{featureError}</p>}
 
-          {milestones.length === 0 ? (
+          {features.length === 0 ? (
             <div className="tf-project-empty">
               <Flag size={20} />
-              <strong>No milestones yet</strong>
-              <span>{canManageMilestones ? "Create stages such as Backend, Frontend, Testing and Deployment." : "Milestones created by project managers will appear here."}</span>
+              <strong>No features yet</strong>
+              <span>{canManageFeatures ? "Create stages such as Backend, Frontend, Testing and Deployment." : "Features created by project managers will appear here."}</span>
             </div>
           ) : (
-            <div className="tf-project-milestone-list">
-              {milestones.map((milestone, index) => (
-                <article className="tf-project-milestone-row" key={milestone.id}>
-                  <span className="tf-project-milestone-number">{String(index + 1).padStart(2, "0")}</span>
-                  <div className="tf-project-milestone-main">
-                    <div className="tf-project-milestone-title">
-                      <strong>{milestone.name}</strong>
-                      <span>{milestone.progress}%</span>
+            <div className="tf-project-feature-list">
+              {features.map((feature, index) => (
+                <article className="tf-project-feature-row" key={feature.id}>
+                  <span className="tf-project-feature-number">{String(index + 1).padStart(2, "0")}</span>
+                  <div className="tf-project-feature-main">
+                    <div className="tf-project-feature-title">
+                      <strong>{feature.name}</strong>
+                      <span>{feature.progress}%</span>
                     </div>
-                    {milestone.description && <p>{milestone.description}</p>}
-                    <div className="tf-project-progress-track"><span style={{ width: `${milestone.progress}%` }} /></div>
-                    <small>{milestone.completedTaskCount} of {milestone.taskCount} tasks completed · Created by {milestone.createdBy.name}</small>
+                    {feature.description && <p>{feature.description}</p>}
+                    <div className="tf-project-progress-track"><span style={{ width: `${feature.progress}%` }} /></div>
+                    <small>{feature.completedTaskCount} of {feature.taskCount} tasks completed · Created by {feature.createdBy.name}</small>
                   </div>
-                  {canManageMilestones && (
-                    <div className="tf-project-milestone-actions">
-                      <button type="button" aria-label={`Move ${milestone.name} up`} title="Move up" disabled={index === 0 || milestoneActionId === milestone.id} onClick={() => void moveMilestone(index, -1)}><ChevronUp size={14} /></button>
-                      <button type="button" aria-label={`Move ${milestone.name} down`} title="Move down" disabled={index === milestones.length - 1 || milestoneActionId === milestone.id} onClick={() => void moveMilestone(index, 1)}><ChevronDown size={14} /></button>
-                      <button type="button" aria-label={`Edit ${milestone.name}`} title="Edit" onClick={() => openMilestoneForm(milestone)}><Pencil size={14} /></button>
-                      <button type="button" aria-label={`Delete ${milestone.name}`} title="Delete" className="danger" disabled={milestoneActionId === milestone.id} onClick={() => void deleteMilestone(milestone)}><Trash2 size={14} /></button>
+                  {canManageFeatures && (
+                    <div className="tf-project-feature-actions">
+                      <button type="button" aria-label={`Move ${feature.name} up`} title="Move up" disabled={index === 0 || featureActionId === feature.id} onClick={() => void moveFeature(index, -1)}><ChevronUp size={14} /></button>
+                      <button type="button" aria-label={`Move ${feature.name} down`} title="Move down" disabled={index === features.length - 1 || featureActionId === feature.id} onClick={() => void moveFeature(index, 1)}><ChevronDown size={14} /></button>
+                      <button type="button" aria-label={`Edit ${feature.name}`} title="Edit" onClick={() => openFeatureForm(feature)}><Pencil size={14} /></button>
+                      <button type="button" aria-label={`Delete ${feature.name}`} title="Delete" className="danger" disabled={featureActionId === feature.id} onClick={() => void deleteFeature(feature)}><Trash2 size={14} /></button>
                     </div>
                   )}
                 </article>
