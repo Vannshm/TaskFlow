@@ -52,7 +52,7 @@ export const CreateProjectTeam: RequestHandler = async (req, res, next) => {
     if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     const { projectId } = req.params;
-    if (!validateIds(projectId)) {
+    if (!isUuid(projectId)) {
       return res.status(400).json({ success: false, message: "Invalid project ID" });
     }
 
@@ -122,7 +122,7 @@ export const DeleteProjectTeam: RequestHandler = async (req, res, next) => {
     if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     const { projectId, teamId } = req.params;
-    if (!validateIds(projectId, teamId)) {
+    if (!isUuid(projectId) || !isUuid(teamId)) {
       return res.status(400).json({ success: false, message: "Invalid project or team ID" });
     }
 
@@ -143,7 +143,7 @@ export const AddProjectTeamMember: RequestHandler = async (req, res, next) => {
     if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     const { projectId, teamId } = req.params;
-    if (!validateIds(projectId, teamId)) {
+    if (!isUuid(projectId) || !isUuid(teamId)) {
       return res.status(400).json({ success: false, message: "Invalid project or team ID" });
     }
 
