@@ -617,7 +617,7 @@ export default function ProjectDetailsPage({
                         <small>TEAM LEAD</small>
                         {team.lead ? (
                           <div className="tf-project-team-lead-person">
-                            <Avatar user={{ ...team.lead, email: "" }} size="sm" />
+                            <Avatar user={team.lead} size="sm" />
                             <strong>{team.lead.name}</strong>
                             <span>Project Admin</span>
                           </div>
