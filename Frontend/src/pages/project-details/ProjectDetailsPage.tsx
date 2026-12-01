@@ -58,7 +58,10 @@ interface ProjectDetailsPageProps {
   activities: ProjectWorkspaceActivity[];
   journeyEvents: ProjectJourneyEvent[];
   teams: ProjectTeam[];
+  teamsLoading: boolean;
+  teamsError: string;
   canManageTeams: boolean;
+  onRefreshTeams: () => Promise<void>;
   unreadNotifications: number;
   pendingInvitations: number;
   onBackToProjects: () => void;
@@ -93,7 +96,10 @@ export default function ProjectDetailsPage({
   activities,
   journeyEvents,
   teams,
+  teamsLoading,
+  teamsError,
   canManageTeams,
+  onRefreshTeams,
   unreadNotifications,
   pendingInvitations,
   onBackToProjects,
@@ -580,7 +586,20 @@ export default function ProjectDetailsPage({
             </form>
           )}
 
-          {teams.length === 0 ? (
+          {teamsLoading ? (
+            <div className="tf-project-empty tf-project-teams-empty">
+              <Users size={22} />
+              <strong>Loading project teams…</strong>
+              <span>Fetching the teams and their current membership.</span>
+            </div>
+          ) : teamsError ? (
+            <div className="tf-project-empty tf-project-teams-empty">
+              <Users size={22} />
+              <strong>Could not load project teams</strong>
+              <span>{teamsError}</span>
+              <button type="button" className="tf-secondary-button tf-small-button" onClick={() => void onRefreshTeams()}>Try again</button>
+            </div>
+          ) : teams.length === 0 ? (
             <div className="tf-project-empty tf-project-teams-empty">
               <Users size={22} />
               <strong>No teams created yet</strong>
