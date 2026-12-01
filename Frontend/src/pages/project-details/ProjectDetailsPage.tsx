@@ -893,7 +893,7 @@ export default function ProjectDetailsPage({
           <div className="tf-panel-heading">
             <div>
               <h2>Project features</h2>
-              <p>Organize work into clear stages and track each stage automatically.</p>
+              <p>Define meaningful project deliverables, assign an owning team, and track completion through their tasks.</p>
             </div>
             {canCreateFeature && project.status === "ACTIVE" && (
               <button className="tf-primary-button tf-small-button" type="button" onClick={() => openFeatureForm()}>
