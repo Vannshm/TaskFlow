@@ -401,6 +401,22 @@ export default function ProjectDetailsPage({
                 ))}
               </select>
             )}
+            {!canManageFeatures && task.team && (
+              <span className="tf-project-task-team-label"><Users size={11} /> {task.team.name}</span>
+            )}
+            {canManageFeatures && (
+              <select
+                className="tf-task-team-select"
+                aria-label={`Team for ${task.title}`}
+                value={task.teamId ?? ""}
+                onChange={(event) => void onAssignTaskTeam(task.id, event.target.value || null)}
+              >
+                <option value="">Project-level task</option>
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>{team.name}</option>
+                ))}
+              </select>
+            )}
           </div>
           <span className={`tf-status-pill task-${task.status.toLowerCase()}`}>{statusLabel(task.status)}</span>
           <span className={`tf-project-work-priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
@@ -829,14 +845,14 @@ export default function ProjectDetailsPage({
               <h2>Project features</h2>
               <p>Organize work into clear stages and track each stage automatically.</p>
             </div>
-            {canManageFeatures && (
+            {canCreateFeature && project.status === "ACTIVE" && (
               <button className="tf-primary-button tf-small-button" type="button" onClick={() => openFeatureForm()}>
                 <Plus size={14} /> Add feature
               </button>
             )}
           </div>
 
-          {showFeatureForm && canManageFeatures && (
+          {showFeatureForm && (canCreateFeature || Boolean(editingFeature && canEditFeature(editingFeature))) && (
             <form className="tf-feature-form" onSubmit={submitFeature}>
               <div className="tf-feature-form-heading">
                 <strong>{editingFeature ? "Edit feature" : "New feature"}</strong>
@@ -847,7 +863,19 @@ export default function ProjectDetailsPage({
               <label htmlFor="tf-feature-name">Name</label>
               <input id="tf-feature-name" value={featureName} onChange={(event) => setFeatureName(event.target.value)} maxLength={100} placeholder="e.g. Backend development" required />
               <label htmlFor="tf-feature-description">Description <span>Optional</span></label>
-              <textarea id="tf-feature-description" value={featureDescription} onChange={(event) => setFeatureDescription(event.target.value)} maxLength={2000} rows={2} placeholder="What belongs in this stage?" />
+              <textarea id="tf-feature-description" value={featureDescription} onChange={(event) => setFeatureDescription(event.target.value)} maxLength={2000} rows={2} placeholder="Describe the outcome this feature should deliver." />
+              <label htmlFor="tf-feature-team">Owning team <span>{canManageFeatures ? "Optional" : "Required"}</span></label>
+              <select
+                id="tf-feature-team"
+                value={featureTeamId}
+                onChange={(event) => setFeatureTeamId(event.target.value)}
+                disabled={Boolean(editingFeature && !canManageFeatures)}
+              >
+                {canManageFeatures && <option value="">Project-wide feature</option>}
+                {(canManageFeatures ? teams : memberTeams).map((team) => (
+                  <option key={team.id} value={team.id}>{team.name}</option>
+                ))}
+              </select>
               {featureError && <p className="tf-form-error">{featureError}</p>}
               <div className="tf-modal-actions">
                 <button type="button" className="tf-secondary-button" onClick={closeFeatureForm} disabled={savingFeature}>Cancel</button>
@@ -862,7 +890,7 @@ export default function ProjectDetailsPage({
             <div className="tf-project-empty">
               <Flag size={20} />
               <strong>No features yet</strong>
-              <span>{canManageFeatures ? "Create stages such as Backend, Frontend, Testing and Deployment." : "Features created by project managers will appear here."}</span>
+              <span>{canCreateFeature ? "Create a meaningful deliverable, assign its owning team, then break it into tasks." : "Features created by project managers and team members will appear here."}</span>
             </div>
           ) : (
             <div className="tf-project-feature-list">
@@ -876,12 +904,19 @@ export default function ProjectDetailsPage({
                     </div>
                     {feature.description && <p>{feature.description}</p>}
                     <div className="tf-project-progress-track"><span style={{ width: `${feature.progress}%` }} /></div>
-                    <small>{feature.completedTaskCount} of {feature.taskCount} tasks completed · Created by {feature.createdBy.name}</small>
+                    <small>
+                      {feature.completedTaskCount} of {feature.taskCount} tasks completed · Created by {feature.createdBy.name}
+                      {feature.team?.name ? ` · Owned by ${feature.team.name}` : " · Project-wide"}
+                    </small>
                   </div>
-                  {canManageFeatures && (
+                  {canEditFeature(feature) && (
                     <div className="tf-project-feature-actions">
-                      <button type="button" aria-label={`Move ${feature.name} up`} title="Move up" disabled={index === 0 || featureActionId === feature.id} onClick={() => void moveFeature(index, -1)}><ChevronUp size={14} /></button>
-                      <button type="button" aria-label={`Move ${feature.name} down`} title="Move down" disabled={index === features.length - 1 || featureActionId === feature.id} onClick={() => void moveFeature(index, 1)}><ChevronDown size={14} /></button>
+                      {canManageFeatures && (
+                        <>
+                          <button type="button" aria-label={`Move ${feature.name} up`} title="Move up" disabled={index === 0 || featureActionId === feature.id} onClick={() => void moveFeature(index, -1)}><ChevronUp size={14} /></button>
+                          <button type="button" aria-label={`Move ${feature.name} down`} title="Move down" disabled={index === features.length - 1 || featureActionId === feature.id} onClick={() => void moveFeature(index, 1)}><ChevronDown size={14} /></button>
+                        </>
+                      )}
                       <button type="button" aria-label={`Edit ${feature.name}`} title="Edit" onClick={() => openFeatureForm(feature)}><Pencil size={14} /></button>
                       <button type="button" aria-label={`Delete ${feature.name}`} title="Delete" className="danger" disabled={featureActionId === feature.id} onClick={() => void deleteFeature(feature)}><Trash2 size={14} /></button>
                     </div>
