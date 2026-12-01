@@ -1634,7 +1634,7 @@ export default function DashboardPage() {
               <div className="tf-task-no-project">
                 <span className="tf-empty-icon"><FolderKanban size={20} /></span>
                 <strong>No project where you can create tasks</strong>
-                <p>Only project owners and admins can create tasks. Ask an owner to promote your role, or choose a project where you already have admin access.</p>
+                <p>Join a project team to create team work, or use a project where you are an Owner or Admin.</p>
               </div>
             ) : (
               <>
@@ -1648,6 +1648,7 @@ export default function DashboardPage() {
                         setTaskProjectId(event.target.value);
                         setTaskAssigneeId(user?.id || "");
                         setTaskFeatureId("");
+                        setTaskTeamId("");
                       }}
                       required
                     >
@@ -1688,28 +1689,68 @@ export default function DashboardPage() {
                     <label htmlFor="task-assignee">Assign to</label>
                     <select id="task-assignee" value={taskAssigneeId} onChange={(event) => setTaskAssigneeId(event.target.value)}>
                       <option value="">Unassigned</option>
-                      {(selectedTaskProject?.members || []).map((member) => (
+                      {taskAssigneeOptions.map((member) => (
                         <option key={member.user.id} value={member.user.id}>
                           {member.user.name}{member.user.id === user?.id ? " (you)" : ""} · {member.role.toLowerCase()}
                         </option>
                       ))}
                     </select>
-                    <small className="tf-task-field-hint">Only members of the selected project can be assigned.</small>
+                    <small className="tf-task-field-hint">{selectedTaskTeam ? "Only members of the selected team can be assigned." : "Choose a team to limit assignments to its roster."}</small>
                   </div>
 
                   <div className="tf-task-field">
-                    <label htmlFor="task-feature">Feature <span>Optional</span></label>
+                    <label htmlFor="task-feature">Feature <span>Required</span></label>
                     <select
                       id="task-feature"
                       value={taskFeatureId}
-                      onChange={(event) => setTaskFeatureId(event.target.value)}
+                      onChange={(event) => {
+                        const nextFeatureId = event.target.value;
+                        setTaskFeatureId(nextFeatureId);
+                        const nextFeature = taskFeatures.find((feature) => feature.id === nextFeatureId);
+                        if (nextFeature?.teamId && (canManageTaskProject || availableTaskTeams.some((team) => team.id === nextFeature.teamId))) {
+                          setTaskTeamId(nextFeature.teamId);
+                        } else if (!canManageTaskProject && !taskTeamId) {
+                          setTaskTeamId(availableTaskTeams[0]?.id || "");
+                        }
+                      }}
+                      required
                     >
-                      <option value="">No feature</option>
+                      <option value="">Select a Feature</option>
                       {taskFeatures.map((feature) => (
-                        <option key={feature.id} value={feature.id}>{feature.name}</option>
+                        <option key={feature.id} value={feature.id}>
+                          {feature.name}{feature.team?.name ? ` · ${feature.team.name}` : ""}
+                        </option>
                       ))}
                     </select>
-                    <small className="tf-task-field-hint">Place this task in a project stage. You can change it later.</small>
+                    <small className="tf-task-field-hint">Every new task belongs to a meaningful project deliverable.</small>
+                  </div>
+
+                  <div className="tf-task-field">
+                    <label htmlFor="task-team">Working team <span>{canManageTaskProject ? "Optional" : "Required"}</span></label>
+                    <select
+                      id="task-team"
+                      value={taskTeamId}
+                      onChange={(event) => {
+                        const nextTeamId = event.target.value;
+                        setTaskTeamId(nextTeamId);
+                        if (nextTeamId !== "__none__") {
+                          const nextTeam = availableTaskTeams.find((team) => team.id === nextTeamId);
+                          if (taskAssigneeId && nextTeam && !nextTeam.members.some((member) => member.userId === taskAssigneeId)) {
+                            setTaskAssigneeId("");
+                          }
+                        }
+                      }}
+                      required={!canManageTaskProject}
+                    >
+                      <option value="">Select a team</option>
+                      {canManageTaskProject && <option value="__none__">Project-wide (no team)</option>}
+                      {availableTaskTeams.map((team) => (
+                        <option key={team.id} value={team.id}>{team.name}</option>
+                      ))}
+                    </select>
+                    <small className="tf-task-field-hint">
+                      {canManageTaskProject ? "Choose the team responsible for this task, or leave it at project level." : "Create tasks for a team you belong to."}
+                    </small>
                   </div>
 
                   <div className="tf-task-field">
@@ -1723,14 +1764,14 @@ export default function DashboardPage() {
                     <textarea id="task-description" value={taskDescription} onChange={(event) => setTaskDescription(event.target.value)} placeholder="Add context, acceptance criteria or useful notes…" rows={3} />
                   </div>
                 </div>
-                <p className="tf-task-start-status"><CheckCircle2 size={14} /> New tasks start with <strong>To do</strong>. Assigning it to yourself adds it to your My tasks list.</p>
+                <p className="tf-task-start-status"><CheckCircle2 size={14} /> New tasks start with <strong>To do</strong> and belong to a Feature. The selected team determines who can manage the work and who can be assigned.</p>
               </>
             )}
 
             {taskFormError && <p className="tf-form-error"><AlertCircle size={14} /> {taskFormError}</p>}
             <div className="tf-modal-actions">
               <button type="button" className="tf-secondary-button" onClick={closeCreateTask} disabled={creatingTask}>Cancel</button>
-              {taskCreationProjects.length > 0 && <button type="submit" className="tf-primary-button" disabled={creatingTask || !taskProjectId}>{creatingTask ? "Creating…" : <><Plus size={15} /> Create task</>}</button>}
+              {taskCreationProjects.length > 0 && <button type="submit" className="tf-primary-button" disabled={creatingTask || !taskProjectId || !taskFeatureId}>{creatingTask ? "Creating…" : <><Plus size={15} /> Create task</>}</button>}
             </div>
           </form>
         </div>
