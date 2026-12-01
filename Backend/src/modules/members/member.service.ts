@@ -1,4 +1,4 @@
-import { ProjectRole } from "../../../generated/prisma/enums";
+import { ActivityEntityType, ProjectRole } from "../../../generated/prisma/enums";
 import { prisma } from "../../prisma";
 import { createActivity } from "../activity/activity.service";
 
@@ -129,6 +129,22 @@ export const updateMember = async (
       );
     }
 
+    // A project Admin cannot be demoted while they are assigned as a team lead.
+    if (role === ProjectRole.MEMBER && targetUser.role === ProjectRole.ADMIN) {
+      const ledTeams = await tx.projectTeam.findMany({
+        where: { projectId, leadUserId: memberId },
+        select: { name: true },
+      });
+
+      if (ledTeams.length > 0) {
+        throw new MembersServiceError(
+          `Reassign or clear team lead for ${ledTeams.map((team) => team.name).join(", ")} before demoting this Admin.`,
+          409,
+          "TEAM_LEAD_REASSIGN_REQUIRED",
+        );
+      }
+    }
+
     // Update the member's role.
     const updatedUser = await tx.projectMember.update({
       where: {
@@ -236,7 +252,46 @@ export const deleteMember = async (
       );
     }
 
-    // Remove the member.
+    // A team lead must be reassigned before leaving the project.
+    const ledTeams = await tx.projectTeam.findMany({
+      where: { projectId, leadUserId: memberId },
+      select: { name: true },
+    });
+    if (ledTeams.length > 0) {
+      throw new MembersServiceError(
+        `Reassign or clear team lead for ${ledTeams.map((team) => team.name).join(", ")} before removing this member.`,
+        409,
+        "TEAM_LEAD_REASSIGN_REQUIRED",
+      );
+    }
+
+    // Remove the person from every project team before removing project membership.
+    const teamMemberships = await tx.projectTeamMember.findMany({
+      where: { userId: memberId, team: { projectId } },
+      select: { teamId: true, team: { select: { name: true } } },
+    });
+    await tx.projectTeamMember.deleteMany({
+      where: { userId: memberId, team: { projectId } },
+    });
+
+    for (const teamMembership of teamMemberships) {
+      await tx.activityLog.create({
+        data: {
+          projectId,
+          actorId: userId,
+          action: "TEAM_MEMBER_REMOVED",
+          entityType: ActivityEntityType.TEAM,
+          entityId: teamMembership.teamId,
+          metadata: {
+            teamName: teamMembership.team.name,
+            memberUserId: memberId,
+            reason: "PROJECT_MEMBER_REMOVED",
+          },
+        },
+      });
+    }
+
+    // Remove the project member after their team memberships have been cleaned up.
     const deletedUser = await tx.projectMember.delete({
       where: {
         projectId_userId: {
