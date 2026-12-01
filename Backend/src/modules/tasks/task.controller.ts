@@ -25,7 +25,11 @@ export const CreateTask: RequestHandler = async (req,res,next) => {
       });
     }
 
-     const {
+     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ success: false, message: "Invalid request body" });
+    }
+
+    const {
       title,
       description,
       assignedToId,
@@ -35,25 +39,43 @@ export const CreateTask: RequestHandler = async (req,res,next) => {
       teamId,
     } = req.body;
 
+    if (typeof title !== "string" || !title.trim()) {
+      return res.status(400).json({ success: false, message: "Task title is required" });
+    }
+    if (description !== undefined && description !== null && typeof description !== "string") {
+      return res.status(400).json({ success: false, message: "Task description must be text" });
+    }
+    if (assignedToId !== undefined && assignedToId !== null &&
+      (typeof assignedToId !== "string" || !UUID_PATTERN.test(assignedToId))) {
+      return res.status(400).json({ success: false, message: "Invalid assignee ID" });
+    }
+
+    const validPriorities = ["LOW", "MEDIUM", "HIGH", "URGENT"];
+    if (priority !== undefined && !validPriorities.includes(priority)) {
+      return res.status(400).json({ success: false, message: "Invalid task priority" });
+    }
+
+    let parsedDueDate: Date | null = null;
+    if (dueDate !== undefined && dueDate !== null) {
+      if (typeof dueDate !== "string" || !Number.isFinite(new Date(dueDate).getTime())) {
+        return res.status(400).json({ success: false, message: "Invalid due date" });
+      }
+      parsedDueDate = new Date(dueDate);
+    }
+
     if (
       featureId !== undefined &&
       featureId !== null &&
       (typeof featureId !== "string" || !UUID_PATTERN.test(featureId))
     ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid feature ID",
-      });
+      return res.status(400).json({ success: false, message: "Invalid feature ID" });
     }
     if (
       teamId !== undefined &&
       teamId !== null &&
       (typeof teamId !== "string" || !UUID_PATTERN.test(teamId))
     ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid team ID",
-      });
+      return res.status(400).json({ success: false, message: "Invalid team ID" });
     }
 
     const task = await createTask(userId,projectId,{
@@ -61,7 +83,7 @@ export const CreateTask: RequestHandler = async (req,res,next) => {
       description,
       assignedToId,
       priority,
-      dueDate: dueDate ? new Date(dueDate) : null,
+      dueDate: parsedDueDate,
       featureId,
       teamId,
     });
