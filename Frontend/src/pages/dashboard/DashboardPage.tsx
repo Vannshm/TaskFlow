@@ -760,7 +760,7 @@ export default function DashboardPage() {
     setSearchOpen(false);
   };
 
-  const openCreateTask = (preferredProjectId?: string) => {
+  const openCreateTask = (preferredProjectId?: string, preferredTeamId?: string) => {
     setTaskTitle("");
     setTaskDescription("");
     setTaskProjectId(preferredProjectId && taskCreationProjects.some((project) => project.id === preferredProjectId) ? preferredProjectId : taskCreationProjects[0]?.id || "");
@@ -768,6 +768,7 @@ export default function DashboardPage() {
     setTaskDueDate("");
     setTaskAssigneeId(user?.id || "");
     setTaskFeatureId("");
+    setTaskTeamId(preferredTeamId || "");
     setTaskFormError("");
     setShowCreateTask(true);
   };
@@ -791,7 +792,7 @@ export default function DashboardPage() {
       return;
     }
     if (!taskProjectId || !taskCreationProjects.some((project) => project.id === taskProjectId)) {
-      setTaskFormError("Choose an active project where you are an owner or admin.");
+      setTaskFormError("Choose an active project where you have access to create team work.");
       return;
     }
 
@@ -811,6 +812,7 @@ export default function DashboardPage() {
           priority: taskPriority,
           dueDate: taskDueDate ? new Date(`${taskDueDate}T00:00:00.000Z`).toISOString() : null,
           featureId: taskFeatureId || null,
+          teamId: taskTeamId === "__none__" ? null : taskTeamId || undefined,
         }),
       });
 
@@ -819,6 +821,8 @@ export default function DashboardPage() {
       setTaskTitle("");
       setTaskDescription("");
       setTaskDueDate("");
+      setTaskTeamId("");
+      setTaskFeatureId("");
       await refreshDashboard();
     } catch (error) {
       setTaskFormError(error instanceof Error ? error.message : "Could not create task.");
