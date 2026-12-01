@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
 import { createTask, getProjectTasks, getTasks, getTaskById, updateTask, deleteTask, TaskServiceError } from "./task.service";
-import type { UpdateTaskInput } from "../../types/tasks";
+import type { UpdateTaskInput } from "./task.service";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -31,17 +31,38 @@ export const CreateTask: RequestHandler = async (req,res,next) => {
       assignedToId,
       priority,
       dueDate,
-      milestoneId,
+      featureId,
+      teamId,
     } = req.body;
 
     if (
-      milestoneId !== undefined &&
-      milestoneId !== null &&
-      (typeof milestoneId !== "string" || !UUID_PATTERN.test(milestoneId))
+      featureId !== undefined &&
+      featureId !== null &&
+      (typeof featureId !== "string" || !UUID_PATTERN.test(featureId))
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid milestone ID",
+        message: "Invalid feature ID",
+      });
+    }
+    if (
+      teamId !== undefined &&
+      teamId !== null &&
+      (typeof teamId !== "string" || !UUID_PATTERN.test(teamId))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team ID",
+      });
+    }
+    if (
+      teamId !== undefined &&
+      teamId !== null &&
+      (typeof teamId !== "string" || !UUID_PATTERN.test(teamId))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team ID",
       });
     }
 
@@ -51,7 +72,8 @@ export const CreateTask: RequestHandler = async (req,res,next) => {
       assignedToId,
       priority,
       dueDate: dueDate ? new Date(dueDate) : null,
-      milestoneId,
+      featureId,
+      teamId,
     });
 
     return res.status(201).json({
@@ -216,7 +238,8 @@ export const UpdateTask: RequestHandler = async (req, res, next) => {
       priority,
       dueDate,
       assignedToId,
-      milestoneId,
+      featureId,
+      teamId,
     } = req.body;
 
     // 5. Allow only these fields to be updated.
@@ -227,7 +250,8 @@ export const UpdateTask: RequestHandler = async (req, res, next) => {
       "priority",
       "dueDate",
       "assignedToId",
-      "milestoneId",
+      "featureId",
+      "teamId",
     ];
 
     const invalidFields = Object.keys(req.body).filter(
@@ -337,13 +361,13 @@ export const UpdateTask: RequestHandler = async (req, res, next) => {
     }
 
     if (
-      milestoneId !== undefined &&
-      milestoneId !== null &&
-      (typeof milestoneId !== "string" || !UUID_PATTERN.test(milestoneId))
+      featureId !== undefined &&
+      featureId !== null &&
+      (typeof featureId !== "string" || !UUID_PATTERN.test(featureId))
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid milestone ID",
+        message: "Invalid feature ID",
       });
     }
 
@@ -360,7 +384,8 @@ const updateData: UpdateTaskInput = {
   }),
 
   ...(assignedToId !== undefined && { assignedToId }),
-  ...(milestoneId !== undefined && { milestoneId }),
+  ...(featureId !== undefined && { featureId }),
+  ...(teamId !== undefined && { teamId }),
 };
 
     // Debug log: check whether data reaches the service.
