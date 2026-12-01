@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import logo from "../../assets/taskflow-logo.png";
 import "./DashboardPage.css";
-import Projects, { Avatar, type Project, type ProjectMilestone, type ProjectTask as ProjectWorkspaceTask, type ProjectUpdatePayload, type User } from "../projects/Projects";
+import Projects, { Avatar, type Project, type ProjectMilestone, type ProjectTeam, type ProjectTask as ProjectWorkspaceTask, type ProjectUpdatePayload, type User } from "../projects/Projects";
 import { formatDate, statusLabel } from "../projects/projectUtils";
 import ProjectDetailsPage from "../project-details/ProjectDetailsPage";
 import ProfilePage from "../profile/ProfilePage";
@@ -243,6 +243,7 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
   const [projectMilestones, setProjectMilestones] = useState<ProjectMilestone[]>([]);
+  const [projectTeams, setProjectTeams] = useState<ProjectTeam[]>([]);
   const [taskMilestones, setTaskMilestones] = useState<ProjectMilestone[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [projectJourney, setProjectJourney] = useState<ProjectJourneyEvent[]>([]);
@@ -403,6 +404,27 @@ export default function DashboardPage() {
       })
       .catch(() => {
         if (!cancelled) setProjectMilestones([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, view]);
+
+  useEffect(() => {
+    if (!projectId || view !== "project") {
+      setProjectTeams([]);
+      return;
+    }
+
+    let cancelled = false;
+    setProjectTeams([]);
+    apiRequest<ProjectTeam[]>(`/team/projects/${projectId}`)
+      .then((items) => {
+        if (!cancelled) setProjectTeams(items);
+      })
+      .catch(() => {
+        if (!cancelled) setProjectTeams([]);
       });
 
     return () => {
@@ -1244,6 +1266,8 @@ export default function DashboardPage() {
                   canCreateTask={Boolean(canCreateTaskInSelectedProject)}
                   milestones={projectMilestones}
                   canManageMilestones={Boolean(canCreateTaskInSelectedProject)}
+                  teams={projectTeams}
+                  canManageTeams={selectedProjectMembership?.role === "OWNER"}
                   activities={activities}
                   journeyEvents={projectJourney}
                   unreadNotifications={unreadNotifications}
@@ -1254,6 +1278,48 @@ export default function DashboardPage() {
                   onOpenNotifications={() => openView("notifications")}
                   onOpenInvitations={() => openView("invitations")}
                   onInviteMember={() => openProjectInviteDialog(undefined, "")}
+                  onCreateTeam={async (payload) => {
+                    await apiRequest(`/team/projects/${selectedProject.id}`, {
+                      method: "POST",
+                      body: JSON.stringify(payload),
+                    });
+                    const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
+                    setProjectTeams(items);
+                    setPageNotice("Project team created successfully.");
+                  }}
+                  onUpdateTeam={async (teamId, payload) => {
+                    await apiRequest(`/team/projects/${selectedProject.id}/${teamId}`, {
+                      method: "PATCH",
+                      body: JSON.stringify(payload),
+                    });
+                    const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
+                    setProjectTeams(items);
+                    setPageNotice("Project team updated successfully.");
+                  }}
+                  onDeleteTeam={async (teamId) => {
+                    await apiRequest(`/team/projects/${selectedProject.id}/${teamId}`, {
+                      method: "DELETE",
+                    });
+                    setProjectTeams((current) => current.filter((team) => team.id !== teamId));
+                    setPageNotice("Project team deleted successfully.");
+                  }}
+                  onAddTeamMember={async (teamId, memberUserId) => {
+                    await apiRequest(`/team/projects/${selectedProject.id}/${teamId}/members`, {
+                      method: "POST",
+                      body: JSON.stringify({ memberUserId }),
+                    });
+                    const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
+                    setProjectTeams(items);
+                    setPageNotice("Member added to the team.");
+                  }}
+                  onRemoveTeamMember={async (teamId, memberUserId) => {
+                    await apiRequest(`/team/projects/${selectedProject.id}/${teamId}/members/${memberUserId}`, {
+                      method: "DELETE",
+                    });
+                    const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
+                    setProjectTeams(items);
+                    setPageNotice("Member removed from the team.");
+                  }}
                   onCreateMilestone={async (payload) => {
                     await apiRequest(`/milestone/projects/${selectedProject.id}`, {
                       method: "POST",
