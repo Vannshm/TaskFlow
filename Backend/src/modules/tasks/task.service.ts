@@ -759,6 +759,9 @@ export const updateTask = async (
     const featureTransition =
       input.featureId !== undefined &&
       input.featureId !== task.featureId;
+    const teamTransition =
+      input.teamId !== undefined &&
+      input.teamId !== task.teamId;
     const action = completionTransition
       ? "TASK_COMPLETED"
       : reopeningTransition
@@ -823,6 +826,7 @@ export const deleteTask = async (userId: string, taskId: string) => {
         id: true,
         title: true,
         createdById: true,
+        team: { select: { leadUserId: true } },
 
         project:{
           select:{
