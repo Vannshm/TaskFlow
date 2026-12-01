@@ -248,6 +248,7 @@ export default function DashboardPage() {
   const [projectTeamsLoading, setProjectTeamsLoading] = useState(false);
   const [projectTeamsError, setProjectTeamsError] = useState("");
   const [taskFeatures, setTaskFeatures] = useState<ProjectFeature[]>([]);
+  const [taskTeams, setTaskTeams] = useState<ProjectTeam[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [projectJourney, setProjectJourney] = useState<ProjectJourneyEvent[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -285,6 +286,7 @@ export default function DashboardPage() {
   const [taskDescription, setTaskDescription] = useState("");
   const [taskProjectId, setTaskProjectId] = useState("");
   const [taskFeatureId, setTaskFeatureId] = useState("");
+  const [taskTeamId, setTaskTeamId] = useState("");
   const [taskPriority, setTaskPriority] = useState<Task["priority"]>("MEDIUM");
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskAssigneeId, setTaskAssigneeId] = useState("");
@@ -552,21 +554,29 @@ export default function DashboardPage() {
     return Array.from(people.values()).sort((a, b) => a.user.name.localeCompare(b.user.name));
   }, [projects, user?.id]);
 
-  // Project members can collaborate on tasks, but creating tasks is limited
-  // to owners and admins. The backend enforces the same rule independently.
+  // Project managers can create project-wide work. Team members can also
+  // create tasks inside the teams they belong to in the currently open project.
   const activeProjects = useMemo(
     () => projects.filter((project) => project.status === "ACTIVE"),
     [projects],
+  );
+  const selectedUserTeams = useMemo(
+    () => projectTeams.filter((team) => team.members.some((member) => member.userId === user?.id)),
+    [projectTeams, user?.id],
   );
   const taskCreationProjects = useMemo(
     () => activeProjects.filter((project) =>
       project.members.some(
         (member) =>
           member.user.id === user?.id &&
-          (member.role === "OWNER" || member.role === "ADMIN"),
+          (
+            member.role === "OWNER" ||
+            member.role === "ADMIN" ||
+            (project.id === projectId && selectedUserTeams.length > 0)
+          ),
       ),
     ),
-    [activeProjects, user?.id],
+    [activeProjects, user?.id, projectId, selectedUserTeams.length],
   );
   const canCreateTask = taskCreationProjects.length > 0;
   const selectedTaskProject = taskCreationProjects.find((project) => project.id === taskProjectId);
@@ -576,7 +586,11 @@ export default function DashboardPage() {
   );
   const selectedProjectMembership = selectedProject?.members.find((member) => member.user.id === user?.id);
   const canCreateTaskInSelectedProject = selectedProject?.status === "ACTIVE" &&
-    (selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN");
+    (
+      selectedProjectMembership?.role === "OWNER" ||
+      selectedProjectMembership?.role === "ADMIN" ||
+      selectedUserTeams.length > 0
+    );
   const canInviteSelectedProject = selectedProject?.status === "ACTIVE" &&
     (selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN");
 
