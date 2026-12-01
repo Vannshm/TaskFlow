@@ -65,6 +65,7 @@ enum ActivityEntityType {
   TASK
   COMMENT
   TEAM
+  FEATURE
 }
 
 // ==========================================
@@ -108,8 +109,8 @@ model User {
   // Activities performed by this user
   activityLogs ActivityLog[] @relation("ActivityActor")
 
-  // Project milestones created by this user
-  createdMilestones ProjectMilestone[] @relation("MilestoneCreator")
+  // Features created by this user
+  createdFeatures ProjectFeature[] @relation("FeatureCreator")
 
   // Project teams created, led, or joined by this user
   createdTeams ProjectTeam[] @relation("ProjectTeamCreator")
@@ -141,7 +142,7 @@ model Project {
 
   invitations Invitation[]
 
-  milestones ProjectMilestone[]
+  features ProjectFeature[]
 
   teams ProjectTeam[]
 
@@ -194,6 +195,8 @@ model ProjectTeam {
   createdBy User    @relation("ProjectTeamCreator", fields: [createdById], references: [id], onDelete: Restrict)
   lead      User?   @relation("ProjectTeamLead", fields: [leadUserId], references: [id], onDelete: SetNull)
   members   ProjectTeamMember[]
+  features  ProjectFeature[]
+  tasks     Task[]
 
   @@unique([projectId, name])
   @@index([projectId, createdAt])
@@ -224,7 +227,8 @@ model Task {
   projectId    String  @db.Uuid
   createdById  String  @db.Uuid
   assignedToId String? @db.Uuid
-  milestoneId  String? @db.Uuid
+  featureId    String? @db.Uuid
+  teamId       String? @db.Uuid
 
   status   TaskStatus   @default(TODO)
   priority TaskPriority @default(MEDIUM)
@@ -239,7 +243,8 @@ model Task {
 
   createdBy User @relation("TaskCreator", fields: [createdById],references: [id], onDelete: Restrict )
   assignedTo User? @relation( "TaskAssignee",fields: [assignedToId], references: [id], onDelete: SetNull )
-  milestone ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  feature ProjectFeature? @relation(fields: [featureId], references: [id], onDelete: SetNull)
+  team    ProjectTeam?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
   comments Comment[]
 
@@ -249,14 +254,16 @@ model Task {
   @@index([projectId, priority])
   @@index([assignedToId, status])
   @@index([projectId, position])
-  @@index([projectId, milestoneId])
+  @@index([projectId, featureId])
+  @@index([projectId, teamId])
   @@index([dueDate])
 }
 
-model ProjectMilestone {
+model ProjectFeature {
   id          String   @id @default(uuid()) @db.Uuid
   projectId   String   @db.Uuid
   createdById String   @db.Uuid
+  teamId      String?  @db.Uuid
   name        String   @db.VarChar(100)
   description String?  @db.Text
   position    Int      @default(0)
@@ -264,11 +271,13 @@ model ProjectMilestone {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdBy User    @relation("MilestoneCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User         @relation("FeatureCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  team      ProjectTeam? @relation(fields: [teamId], references: [id], onDelete: SetNull)
   tasks     Task[]
 
   @@index([projectId, position])
+  @@index([teamId])
 }
 
 // ==========================================
