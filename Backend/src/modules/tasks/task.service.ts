@@ -652,7 +652,11 @@ export const updateTask = async (
         }
       }
 
-      if (nextAssigneeId && nextTeamId) {
+      if (
+        nextAssigneeId &&
+        nextTeamId &&
+        (input.assignedToId !== undefined || nextTeamId !== task.teamId)
+      ) {
         const teamAssignee = await tx.projectTeamMember.findUnique({
           where: { teamId_userId: { teamId: nextTeamId, userId: nextAssigneeId } },
           select: { userId: true },
