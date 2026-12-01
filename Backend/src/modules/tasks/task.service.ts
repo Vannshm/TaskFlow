@@ -329,6 +329,8 @@ export const getProjectTasks = async (userId: string, projectId: string) => {
       feature: {
         select: { id: true, name: true },
       },
+      teamId: true,
+      team: { select: { id: true, name: true, leadUserId: true } },
       createdAt: true,
       updatedAt: true,
       createdBy: {
@@ -388,6 +390,8 @@ export const getTasks = async (userId: string) => {
       feature: {
         select: { id: true, name: true },
       },
+      teamId: true,
+      team: { select: { id: true, name: true, leadUserId: true } },
       createdAt: true,
       updatedAt: true,
       project: {
@@ -443,6 +447,8 @@ export const getTaskById = async (userId: string, taskId: string) => {
       feature: {
         select: { id: true, name: true },
       },
+      teamId: true,
+      team: { select: { id: true, name: true, leadUserId: true } },
       createdAt: true,
       updatedAt: true,
       project: {
@@ -566,16 +572,8 @@ export const updateTask = async (
 
     // Validate the task's resulting Feature and Team before changing assignments.
     const nextFeatureId = input.featureId !== undefined ? input.featureId : task.featureId;
-    if (!nextFeatureId) {
-      throw new TaskServiceError(
-        "Every task must belong to a project feature",
-        400,
-        "FEATURE_REQUIRED",
-      );
-    }
-
     let nextFeatureTeamId: string | null = null;
-    if (input.featureId !== undefined || input.teamId !== undefined) {
+    if (input.featureId !== undefined && nextFeatureId) {
       const feature = await tx.projectFeature.findFirst({
         where: { id: nextFeatureId, projectId: task.projectId },
         select: { id: true, teamId: true },
@@ -595,73 +593,77 @@ export const updateTask = async (
         ? input.teamId?.trim() || null
         : task.teamId ?? (input.featureId !== undefined ? nextFeatureTeamId : null);
 
-    if (nextTeamId) {
-      const team = await tx.projectTeam.findFirst({
-        where: { id: nextTeamId, projectId: task.projectId },
-        select: { id: true },
-      });
-      if (!team) {
+    // A normal assignee is still allowed to complete their own task, including
+    // older tasks that predate Features and team assignments.
+    if (canFullyUpdate) {
+      if (nextTeamId) {
+        const team = await tx.projectTeam.findFirst({
+          where: { id: nextTeamId, projectId: task.projectId },
+          select: { id: true },
+        });
+        if (!team) {
+          throw new TaskServiceError(
+            "Assigned team must belong to this project",
+            400,
+            "INVALID_TEAM",
+          );
+        }
+
+        if (!isOwnerOrAdmin && input.teamId !== undefined) {
+          const teamMembership = await tx.projectTeamMember.findUnique({
+            where: { teamId_userId: { teamId: nextTeamId, userId } },
+            select: { teamId: true },
+          });
+          if (!teamMembership) {
+            throw new TaskServiceError(
+              "You can only assign this task to a team you belong to",
+              403,
+              "TASK_TEAM_ACCESS_DENIED",
+            );
+          }
+        }
+      } else if (!isOwnerOrAdmin && input.teamId !== undefined) {
         throw new TaskServiceError(
-          "Assigned team must belong to this project",
-          400,
-          "INVALID_TEAM",
+          "A task must be assigned to one of your teams",
+          403,
+          "TASK_TEAM_REQUIRED",
         );
       }
 
-      if (!isOwnerOrAdmin) {
-        const teamMembership = await tx.projectTeamMember.findUnique({
-          where: { teamId_userId: { teamId: nextTeamId, userId } },
-          select: { teamId: true },
+      const nextAssigneeId =
+        input.assignedToId !== undefined ? input.assignedToId?.trim() || null : task.assignedToId;
+
+      if (input.assignedToId !== undefined && nextAssigneeId) {
+        const assignee = await tx.projectMember.findUnique({
+          where: {
+            projectId_userId: {
+              projectId: task.projectId,
+              userId: nextAssigneeId,
+            },
+          },
+          select: { id: true },
         });
-        if (!teamMembership) {
+        if (!assignee) {
           throw new TaskServiceError(
-            "You can only assign this task to a team you belong to",
-            403,
-            "TASK_TEAM_ACCESS_DENIED",
+            "Assignee must be a member of this project",
+            400,
+            "INVALID_ASSIGNEE",
           );
         }
       }
-    } else if (!isOwnerOrAdmin) {
-      throw new TaskServiceError(
-        "A task must be assigned to one of your teams",
-        403,
-        "TASK_TEAM_REQUIRED",
-      );
-    }
 
-    const nextAssigneeId =
-      input.assignedToId !== undefined ? input.assignedToId?.trim() || null : task.assignedToId;
-
-    if (input.assignedToId !== undefined && nextAssigneeId) {
-      const assignee = await tx.projectMember.findUnique({
-        where: {
-          projectId_userId: {
-            projectId: task.projectId,
-            userId: nextAssigneeId,
-          },
-        },
-        select: { id: true },
-      });
-      if (!assignee) {
-        throw new TaskServiceError(
-          "Assignee must be a member of this project",
-          400,
-          "INVALID_ASSIGNEE",
-        );
-      }
-    }
-
-    if (nextAssigneeId && nextTeamId) {
-      const teamAssignee = await tx.projectTeamMember.findUnique({
-        where: { teamId_userId: { teamId: nextTeamId, userId: nextAssigneeId } },
-        select: { userId: true },
-      });
-      if (!teamAssignee) {
-        throw new TaskServiceError(
-          "The assignee must belong to the task's team",
-          400,
-          "ASSIGNEE_NOT_TEAM_MEMBER",
-        );
+      if (nextAssigneeId && nextTeamId) {
+        const teamAssignee = await tx.projectTeamMember.findUnique({
+          where: { teamId_userId: { teamId: nextTeamId, userId: nextAssigneeId } },
+          select: { userId: true },
+        });
+        if (!teamAssignee) {
+          throw new TaskServiceError(
+            "The assignee must belong to the task's team",
+            400,
+            "ASSIGNEE_NOT_TEAM_MEMBER",
+          );
+        }
       }
     }
 
@@ -762,10 +764,12 @@ export const updateTask = async (
       : reopeningTransition
         ? "TASK_REOPENED"
         : featureTransition
-          ? "TASK_MILESTONE_CHANGED"
-          : statusTransition
-            ? "TASK_STATUS_CHANGED"
-            : "TASK_UPDATED";
+          ? "TASK_FEATURE_CHANGED"
+          : teamTransition
+            ? "TASK_TEAM_CHANGED"
+            : statusTransition
+              ? "TASK_STATUS_CHANGED"
+              : "TASK_UPDATED";
 
     await tx.activityLog.create({
       data: {
