@@ -471,25 +471,43 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!showCreateTask || !taskProjectId) {
       setTaskFeatures([]);
+      setTaskTeams([]);
       setTaskFeatureId("");
       return;
     }
 
     let cancelled = false;
     setTaskFeatures([]);
-    setTaskFeatureId("");
-    apiRequest<ProjectFeature[]>(`/feature/projects/${taskProjectId}`)
-      .then((items) => {
-        if (!cancelled) setTaskFeatures(items);
+    setTaskTeams([]);
+    Promise.all([
+      apiRequest<ProjectFeature[]>(`/feature/projects/${taskProjectId}`),
+      apiRequest<ProjectTeam[]>(`/team/projects/${taskProjectId}`),
+    ])
+      .then(([featureItems, teamItems]) => {
+        if (cancelled) return;
+        setTaskFeatures(featureItems);
+        setTaskTeams(teamItems);
+
+        const memberTeam = teamItems.find((team) =>
+          team.members.some((member) => member.userId === user?.id),
+        );
+        const currentMembership = projects
+          .find((project) => project.id === taskProjectId)
+          ?.members.find((member) => member.user.id === user?.id);
+        const isProjectManager =
+          currentMembership?.role === "OWNER" || currentMembership?.role === "ADMIN";
+        setTaskTeamId((current) => current || (isProjectManager ? "" : memberTeam?.id || ""));
       })
-      .catch(() => {
-        if (!cancelled) setTaskFeatures([]);
+      .catch((error) => {
+        if (!cancelled) {
+          setTaskFormError(error instanceof Error ? error.message : "Could not load Features and teams.");
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [showCreateTask, taskProjectId]);
+  }, [showCreateTask, taskProjectId, user?.id, projects]);
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
