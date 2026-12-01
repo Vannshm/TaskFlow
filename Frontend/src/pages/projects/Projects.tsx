@@ -27,11 +27,13 @@ export interface Project {
   updatedAt: string;
   members: ProjectMember[];
 }
-export interface ProjectMilestone {
+export interface ProjectFeature {
   id: string;
   projectId: string;
   name: string;
   description: string | null;
+  teamId: string | null;
+  team: { id: string; name: string; leadUserId: string | null } | null;
   position: number;
   createdAt: string;
   updatedAt: string;
@@ -70,8 +72,10 @@ export interface ProjectTask {
   dueDate: string | null;
   createdAt: string;
   updatedAt: string;
-  milestoneId: string | null;
-  milestone: { id: string; name: string } | null;
+  featureId: string | null;
+  feature: { id: string; name: string } | null;
+  teamId: string | null;
+  team: { id: string; name: string } | null;
   assignedTo: User | null;
   createdBy?: User;
   project: { id: string; name: string; status: string };

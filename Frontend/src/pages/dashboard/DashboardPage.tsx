@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import logo from "../../assets/taskflow-logo.png";
 import "./DashboardPage.css";
-import Projects, { Avatar, type Project, type ProjectMilestone, type ProjectTeam, type ProjectTask as ProjectWorkspaceTask, type ProjectUpdatePayload, type User } from "../projects/Projects";
+import Projects, { Avatar, type Project, type ProjectFeature, type ProjectTeam, type ProjectTask as ProjectWorkspaceTask, type ProjectUpdatePayload, type User } from "../projects/Projects";
 import { formatDate, statusLabel } from "../projects/projectUtils";
 import ProjectDetailsPage from "../project-details/ProjectDetailsPage";
 import ProfilePage from "../profile/ProfilePage";
@@ -95,6 +95,7 @@ interface ProjectJourneyEvent {
   actor: { id: string; name: string; avatarUrl: string | null } | null;
   metadata: {
     taskTitle?: string | null;
+    featureName?: string | null;
     milestoneName?: string | null;
   } | null;
 }
@@ -242,11 +243,12 @@ export default function DashboardPage() {
   // "projectTasks" contains every task in every project the user belongs to.
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
-  const [projectMilestones, setProjectMilestones] = useState<ProjectMilestone[]>([]);
+  const [projectFeatures, setProjectFeatures] = useState<ProjectFeature[]>([]);
   const [projectTeams, setProjectTeams] = useState<ProjectTeam[]>([]);
   const [projectTeamsLoading, setProjectTeamsLoading] = useState(false);
   const [projectTeamsError, setProjectTeamsError] = useState("");
-  const [taskMilestones, setTaskMilestones] = useState<ProjectMilestone[]>([]);
+  const [taskFeatures, setTaskFeatures] = useState<ProjectFeature[]>([]);
+  const [taskTeams, setTaskTeams] = useState<ProjectTeam[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [projectJourney, setProjectJourney] = useState<ProjectJourneyEvent[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -283,7 +285,8 @@ export default function DashboardPage() {
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [taskProjectId, setTaskProjectId] = useState("");
-  const [taskMilestoneId, setTaskMilestoneId] = useState("");
+  const [taskFeatureId, setTaskFeatureId] = useState("");
+  const [taskTeamId, setTaskTeamId] = useState("");
   const [taskPriority, setTaskPriority] = useState<Task["priority"]>("MEDIUM");
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskAssigneeId, setTaskAssigneeId] = useState("");
@@ -394,18 +397,18 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!projectId || view !== "project") {
-      setProjectMilestones([]);
+      setProjectFeatures([]);
       return;
     }
 
     let cancelled = false;
-    setProjectMilestones([]);
-    apiRequest<ProjectMilestone[]>(`/milestone/projects/${projectId}`)
+    setProjectFeatures([]);
+    apiRequest<ProjectFeature[]>(`/feature/projects/${projectId}`)
       .then((items) => {
-        if (!cancelled) setProjectMilestones(items);
+        if (!cancelled) setProjectFeatures(items);
       })
       .catch(() => {
-        if (!cancelled) setProjectMilestones([]);
+        if (!cancelled) setProjectFeatures([]);
       });
 
     return () => {
@@ -467,26 +470,44 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!showCreateTask || !taskProjectId) {
-      setTaskMilestones([]);
-      setTaskMilestoneId("");
+      setTaskFeatures([]);
+      setTaskTeams([]);
+      setTaskFeatureId("");
       return;
     }
 
     let cancelled = false;
-    setTaskMilestones([]);
-    setTaskMilestoneId("");
-    apiRequest<ProjectMilestone[]>(`/milestone/projects/${taskProjectId}`)
-      .then((items) => {
-        if (!cancelled) setTaskMilestones(items);
+    setTaskFeatures([]);
+    setTaskTeams([]);
+    Promise.all([
+      apiRequest<ProjectFeature[]>(`/feature/projects/${taskProjectId}`),
+      apiRequest<ProjectTeam[]>(`/team/projects/${taskProjectId}`),
+    ])
+      .then(([featureItems, teamItems]) => {
+        if (cancelled) return;
+        setTaskFeatures(featureItems);
+        setTaskTeams(teamItems);
+
+        const memberTeam = teamItems.find((team) =>
+          team.members.some((member) => member.userId === user?.id),
+        );
+        const currentMembership = projects
+          .find((project) => project.id === taskProjectId)
+          ?.members.find((member) => member.user.id === user?.id);
+        const isProjectManager =
+          currentMembership?.role === "OWNER" || currentMembership?.role === "ADMIN";
+        setTaskTeamId((current) => current || (isProjectManager ? "" : memberTeam?.id || ""));
       })
-      .catch(() => {
-        if (!cancelled) setTaskMilestones([]);
+      .catch((error) => {
+        if (!cancelled) {
+          setTaskFormError(error instanceof Error ? error.message : "Could not load Features and teams.");
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [showCreateTask, taskProjectId]);
+  }, [showCreateTask, taskProjectId, user?.id, projects]);
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
@@ -551,31 +572,54 @@ export default function DashboardPage() {
     return Array.from(people.values()).sort((a, b) => a.user.name.localeCompare(b.user.name));
   }, [projects, user?.id]);
 
-  // Project members can collaborate on tasks, but creating tasks is limited
-  // to owners and admins. The backend enforces the same rule independently.
+  // Project managers can create project-wide work. Team members can also
+  // create tasks inside the teams they belong to in the currently open project.
   const activeProjects = useMemo(
     () => projects.filter((project) => project.status === "ACTIVE"),
     [projects],
+  );
+  const selectedUserTeams = useMemo(
+    () => projectTeams.filter((team) => team.members.some((member) => member.userId === user?.id)),
+    [projectTeams, user?.id],
   );
   const taskCreationProjects = useMemo(
     () => activeProjects.filter((project) =>
       project.members.some(
         (member) =>
           member.user.id === user?.id &&
-          (member.role === "OWNER" || member.role === "ADMIN"),
+          (
+            member.role === "OWNER" ||
+            member.role === "ADMIN" ||
+            (project.id === projectId && selectedUserTeams.length > 0)
+          ),
       ),
     ),
-    [activeProjects, user?.id],
+    [activeProjects, user?.id, projectId, selectedUserTeams.length],
   );
   const canCreateTask = taskCreationProjects.length > 0;
   const selectedTaskProject = taskCreationProjects.find((project) => project.id === taskProjectId);
+  const selectedTaskProjectMembership = selectedTaskProject?.members.find((member) => member.user.id === user?.id);
+  const canManageTaskProject = selectedTaskProjectMembership?.role === "OWNER" || selectedTaskProjectMembership?.role === "ADMIN";
+  const availableTaskTeams = canManageTaskProject
+    ? taskTeams
+    : taskTeams.filter((team) => team.members.some((member) => member.userId === user?.id));
+  const selectedTaskTeam = taskTeamId && taskTeamId !== "__none__"
+    ? availableTaskTeams.find((team) => team.id === taskTeamId)
+    : undefined;
+  const taskAssigneeOptions = selectedTaskTeam
+    ? selectedTaskTeam.members.map((member) => ({ user: member.user, role: member.projectRole }))
+    : selectedTaskProject?.members || [];
   const selectedProjectTasks = useMemo(
     () => projectTasks.filter((task) => task.project.id === projectId),
     [projectTasks, projectId],
   );
   const selectedProjectMembership = selectedProject?.members.find((member) => member.user.id === user?.id);
   const canCreateTaskInSelectedProject = selectedProject?.status === "ACTIVE" &&
-    (selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN");
+    (
+      selectedProjectMembership?.role === "OWNER" ||
+      selectedProjectMembership?.role === "ADMIN" ||
+      selectedUserTeams.length > 0
+    );
   const canInviteSelectedProject = selectedProject?.status === "ACTIVE" &&
     (selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN");
 
@@ -700,14 +744,15 @@ export default function DashboardPage() {
     setSearchOpen(false);
   };
 
-  const openCreateTask = (preferredProjectId?: string) => {
+  const openCreateTask = (preferredProjectId?: string, preferredTeamId?: string) => {
     setTaskTitle("");
     setTaskDescription("");
     setTaskProjectId(preferredProjectId && taskCreationProjects.some((project) => project.id === preferredProjectId) ? preferredProjectId : taskCreationProjects[0]?.id || "");
     setTaskPriority("MEDIUM");
     setTaskDueDate("");
-    setTaskAssigneeId(user?.id || "");
-    setTaskMilestoneId("");
+    setTaskAssigneeId(preferredTeamId ? "" : user?.id || "");
+    setTaskFeatureId("");
+    setTaskTeamId(preferredTeamId || "");
     setTaskFormError("");
     setShowCreateTask(true);
   };
@@ -730,8 +775,16 @@ export default function DashboardPage() {
       setTaskFormError("Task title cannot exceed 160 characters.");
       return;
     }
+    if (!taskFeatureId) {
+      setTaskFormError("Choose the Feature this task contributes to.");
+      return;
+    }
+    if (!canManageTaskProject && !taskTeamId) {
+      setTaskFormError("Choose one of your teams for this task.");
+      return;
+    }
     if (!taskProjectId || !taskCreationProjects.some((project) => project.id === taskProjectId)) {
-      setTaskFormError("Choose an active project where you are an owner or admin.");
+      setTaskFormError("Choose an active project where you have access to create team work.");
       return;
     }
 
@@ -750,7 +803,8 @@ export default function DashboardPage() {
           assignedToId: taskAssigneeId || null,
           priority: taskPriority,
           dueDate: taskDueDate ? new Date(`${taskDueDate}T00:00:00.000Z`).toISOString() : null,
-          milestoneId: taskMilestoneId || null,
+          featureId: taskFeatureId || null,
+          teamId: taskTeamId === "__none__" ? null : taskTeamId || undefined,
         }),
       });
 
@@ -759,6 +813,8 @@ export default function DashboardPage() {
       setTaskTitle("");
       setTaskDescription("");
       setTaskDueDate("");
+      setTaskTeamId("");
+      setTaskFeatureId("");
       await refreshDashboard();
     } catch (error) {
       setTaskFormError(error instanceof Error ? error.message : "Could not create task.");
@@ -1276,8 +1332,8 @@ export default function DashboardPage() {
                   tasks={selectedProjectTasks}
                   currentUserId={user?.id || ""}
                   canCreateTask={Boolean(canCreateTaskInSelectedProject)}
-                  milestones={projectMilestones}
-                  canManageMilestones={Boolean(canCreateTaskInSelectedProject)}
+                  features={projectFeatures}
+                  canManageFeatures={selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN"}
                   teams={projectTeams}
                   teamsLoading={projectTeamsLoading}
                   teamsError={projectTeamsError}
@@ -1346,53 +1402,63 @@ export default function DashboardPage() {
                     setProjectTeams(items);
                     setPageNotice("Member removed from the team.");
                   }}
-                  onCreateMilestone={async (payload) => {
-                    await apiRequest(`/milestone/projects/${selectedProject.id}`, {
+                  onCreateFeature={async (payload) => {
+                    await apiRequest(`/feature/projects/${selectedProject.id}`, {
                       method: "POST",
                       body: JSON.stringify(payload),
                     });
-                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}`);
-                    setProjectMilestones(items);
-                    setPageNotice("Milestone created successfully.");
+                    const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
+                    setProjectFeatures(items);
+                    setPageNotice("Feature created successfully.");
                   }}
-                  onUpdateMilestone={async (milestoneId, payload) => {
-                    await apiRequest(`/milestone/projects/${selectedProject.id}/${milestoneId}`, {
+                  onUpdateFeature={async (featureId, payload) => {
+                    await apiRequest(`/feature/projects/${selectedProject.id}/${featureId}`, {
                       method: "PATCH",
                       body: JSON.stringify(payload),
                     });
-                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}`);
-                    setProjectMilestones(items);
-                    setPageNotice("Milestone updated successfully.");
+                    const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
+                    setProjectFeatures(items);
+                    setPageNotice("Feature updated successfully.");
                   }}
-                  onDeleteMilestone={async (milestoneId) => {
-                    await apiRequest(`/milestone/projects/${selectedProject.id}/${milestoneId}`, {
+                  onDeleteFeature={async (featureId) => {
+                    await apiRequest(`/feature/projects/${selectedProject.id}/${featureId}`, {
                       method: "DELETE",
                     });
-                    setProjectTasks((current) => current.map((task) => task.milestoneId === milestoneId
-                      ? { ...task, milestoneId: null, milestone: null }
+                    setProjectTasks((current) => current.map((task) => task.featureId === featureId
+                      ? { ...task, featureId: null, feature: null }
                       : task));
-                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}`);
-                    setProjectMilestones(items);
-                    setPageNotice("Milestone deleted. Its tasks are still in the project.");
+                    const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
+                    setProjectFeatures(items);
+                    setPageNotice("Feature deleted. Its tasks are still in the project.");
                   }}
-                  onReorderMilestones={async (orderedIds) => {
-                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}/reorder`, {
+                  onReorderFeatures={async (orderedIds) => {
+                    const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}/reorder`, {
                       method: "PATCH",
                       body: JSON.stringify({ orderedIds }),
                     });
-                    setProjectMilestones(items);
+                    setProjectFeatures(items);
                   }}
-                  onAssignTaskMilestone={async (taskId, milestoneId) => {
-                    const updated = await apiRequest<Pick<ProjectTask, "milestoneId" | "milestone">>(`/tasks/${taskId}`, {
+                  onAssignTaskFeature={async (taskId, featureId) => {
+                    const updated = await apiRequest<Pick<ProjectTask, "featureId" | "feature">>(`/tasks/${taskId}`, {
                       method: "PATCH",
-                      body: JSON.stringify({ milestoneId }),
+                      body: JSON.stringify({ featureId }),
                     });
                     setProjectTasks((current) => current.map((task) => task.id === taskId
-                      ? { ...task, milestoneId: updated.milestoneId, milestone: updated.milestone }
+                      ? { ...task, featureId: updated.featureId, feature: updated.feature }
                       : task));
-                    const items = await apiRequest<ProjectMilestone[]>(`/milestone/projects/${selectedProject.id}`);
-                    setProjectMilestones(items);
+                    const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
+                    setProjectFeatures(items);
                   }}
+                  onAssignTaskTeam={async (taskId, teamId) => {
+                    const updated = await apiRequest<Pick<ProjectTask, "teamId" | "team">>(`/tasks/${taskId}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ teamId }),
+                    });
+                    setProjectTasks((current) => current.map((task) => task.id === taskId
+                      ? { ...task, teamId: updated.teamId, team: updated.team }
+                      : task));
+                  }}
+                  onCreateTeamTask={(teamId) => openCreateTask(selectedProject.id, teamId)}
                   onOpenTaskDiscussion={(task) => setDiscussionTask({
                     id: task.id,
                     title: task.title,
@@ -1570,7 +1636,7 @@ export default function DashboardPage() {
               <div className="tf-task-no-project">
                 <span className="tf-empty-icon"><FolderKanban size={20} /></span>
                 <strong>No project where you can create tasks</strong>
-                <p>Only project owners and admins can create tasks. Ask an owner to promote your role, or choose a project where you already have admin access.</p>
+                <p>Join a project team to create team work, or use a project where you are an Owner or Admin.</p>
               </div>
             ) : (
               <>
@@ -1583,7 +1649,8 @@ export default function DashboardPage() {
                       onChange={(event) => {
                         setTaskProjectId(event.target.value);
                         setTaskAssigneeId(user?.id || "");
-                        setTaskMilestoneId("");
+                        setTaskFeatureId("");
+                        setTaskTeamId("");
                       }}
                       required
                     >
@@ -1624,28 +1691,72 @@ export default function DashboardPage() {
                     <label htmlFor="task-assignee">Assign to</label>
                     <select id="task-assignee" value={taskAssigneeId} onChange={(event) => setTaskAssigneeId(event.target.value)}>
                       <option value="">Unassigned</option>
-                      {(selectedTaskProject?.members || []).map((member) => (
+                      {taskAssigneeOptions.map((member) => (
                         <option key={member.user.id} value={member.user.id}>
                           {member.user.name}{member.user.id === user?.id ? " (you)" : ""} · {member.role.toLowerCase()}
                         </option>
                       ))}
                     </select>
-                    <small className="tf-task-field-hint">Only members of the selected project can be assigned.</small>
+                    <small className="tf-task-field-hint">{selectedTaskTeam ? "Only members of the selected team can be assigned." : "Choose a team to limit assignments to its roster."}</small>
                   </div>
 
                   <div className="tf-task-field">
-                    <label htmlFor="task-milestone">Milestone <span>Optional</span></label>
+                    <label htmlFor="task-feature">Feature <span>Required</span></label>
                     <select
-                      id="task-milestone"
-                      value={taskMilestoneId}
-                      onChange={(event) => setTaskMilestoneId(event.target.value)}
+                      id="task-feature"
+                      value={taskFeatureId}
+                      onChange={(event) => {
+                        const nextFeatureId = event.target.value;
+                        setTaskFeatureId(nextFeatureId);
+                        const nextFeature = taskFeatures.find((feature) => feature.id === nextFeatureId);
+                        if (nextFeature?.teamId && (canManageTaskProject || availableTaskTeams.some((team) => team.id === nextFeature.teamId))) {
+                          setTaskTeamId(nextFeature.teamId);
+                          const owningTeam = availableTaskTeams.find((team) => team.id === nextFeature.teamId);
+                          if (taskAssigneeId && owningTeam && !owningTeam.members.some((member) => member.userId === taskAssigneeId)) {
+                            setTaskAssigneeId("");
+                          }
+                        } else if (!canManageTaskProject && !taskTeamId) {
+                          setTaskTeamId(availableTaskTeams[0]?.id || "");
+                        }
+                      }}
+                      required
                     >
-                      <option value="">No milestone</option>
-                      {taskMilestones.map((milestone) => (
-                        <option key={milestone.id} value={milestone.id}>{milestone.name}</option>
+                      <option value="">Select a Feature</option>
+                      {taskFeatures.map((feature) => (
+                        <option key={feature.id} value={feature.id}>
+                          {feature.name}{feature.team?.name ? ` · ${feature.team.name}` : ""}
+                        </option>
                       ))}
                     </select>
-                    <small className="tf-task-field-hint">Place this task in a project stage. You can change it later.</small>
+                    <small className="tf-task-field-hint">Every new task belongs to a meaningful project deliverable.</small>
+                  </div>
+
+                  <div className="tf-task-field">
+                    <label htmlFor="task-team">Working team <span>{canManageTaskProject ? "Optional" : "Required"}</span></label>
+                    <select
+                      id="task-team"
+                      value={taskTeamId}
+                      onChange={(event) => {
+                        const nextTeamId = event.target.value;
+                        setTaskTeamId(nextTeamId);
+                        if (nextTeamId !== "__none__") {
+                          const nextTeam = availableTaskTeams.find((team) => team.id === nextTeamId);
+                          if (taskAssigneeId && nextTeam && !nextTeam.members.some((member) => member.userId === taskAssigneeId)) {
+                            setTaskAssigneeId("");
+                          }
+                        }
+                      }}
+                      required={!canManageTaskProject}
+                    >
+                      <option value="">Select a team</option>
+                      {canManageTaskProject && <option value="__none__">Project-wide (no team)</option>}
+                      {availableTaskTeams.map((team) => (
+                        <option key={team.id} value={team.id}>{team.name}</option>
+                      ))}
+                    </select>
+                    <small className="tf-task-field-hint">
+                      {canManageTaskProject ? "Choose the team responsible for this task, or leave it at project level." : "Create tasks for a team you belong to."}
+                    </small>
                   </div>
 
                   <div className="tf-task-field">
@@ -1659,14 +1770,14 @@ export default function DashboardPage() {
                     <textarea id="task-description" value={taskDescription} onChange={(event) => setTaskDescription(event.target.value)} placeholder="Add context, acceptance criteria or useful notes…" rows={3} />
                   </div>
                 </div>
-                <p className="tf-task-start-status"><CheckCircle2 size={14} /> New tasks start with <strong>To do</strong>. Assigning it to yourself adds it to your My tasks list.</p>
+                <p className="tf-task-start-status"><CheckCircle2 size={14} /> New tasks start with <strong>To do</strong> and belong to a Feature. The selected team determines who can manage the work and who can be assigned.</p>
               </>
             )}
 
             {taskFormError && <p className="tf-form-error"><AlertCircle size={14} /> {taskFormError}</p>}
             <div className="tf-modal-actions">
               <button type="button" className="tf-secondary-button" onClick={closeCreateTask} disabled={creatingTask}>Cancel</button>
-              {taskCreationProjects.length > 0 && <button type="submit" className="tf-primary-button" disabled={creatingTask || !taskProjectId}>{creatingTask ? "Creating…" : <><Plus size={15} /> Create task</>}</button>}
+              {taskCreationProjects.length > 0 && <button type="submit" className="tf-primary-button" disabled={creatingTask || !taskProjectId || !taskFeatureId || (!canManageTaskProject && !taskTeamId)}>{creatingTask ? "Creating…" : <><Plus size={15} /> Create task</>}</button>}
             </div>
           </form>
         </div>
