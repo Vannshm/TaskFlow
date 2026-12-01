@@ -643,6 +643,12 @@ export default function ProjectDetailsPage({
           ) : (
             <div className="tf-project-team-list">
               {teams.map((team) => {
+                const teamTasks = tasks.filter((task) => task.teamId === team.id);
+                const completedTeamTasks = teamTasks.filter((task) => task.status === "COMPLETED").length;
+                const teamFeatures = features.filter((feature) => feature.teamId === team.id);
+                const canCreateForTeam = canCreateTask && (
+                  canManageFeatures || team.members.some((member) => member.userId === currentUserId)
+                );
                 const canManageRoster = canManageTeamRoster(team) && project.status === "ACTIVE";
                 const availableMembers = project.members.filter(
                   (member) => !team.members.some((teamMember) => teamMember.userId === member.user.id),
@@ -726,6 +732,47 @@ export default function ProjectDetailsPage({
                         ))}
                       </div>
                     )}
+
+                    <div className="tf-project-team-work">
+                      <div className="tf-project-team-work-heading">
+                        <div>
+                          <strong>Team workspace</strong>
+                          <small>{completedTeamTasks} of {teamTasks.length} tasks completed</small>
+                        </div>
+                        {canCreateForTeam && project.status === "ACTIVE" && (
+                          <button
+                            type="button"
+                            className="tf-secondary-button tf-small-button"
+                            onClick={() => onCreateTeamTask(team.id)}
+                          >
+                            <Plus size={12} /> Add task
+                          </button>
+                        )}
+                      </div>
+                      <div className="tf-project-progress-track">
+                        <span style={{ width: teamTasks.length ? ((completedTeamTasks / teamTasks.length) * 100) + "%" : "0%" }} />
+                      </div>
+                      {teamFeatures.length > 0 && (
+                        <div className="tf-project-team-feature-chips">
+                          {teamFeatures.map((feature) => (
+                            <span key={feature.id}>{feature.name}</span>
+                          ))}
+                        </div>
+                      )}
+                      {teamTasks.length === 0 ? (
+                        <small className="tf-project-team-empty-work">No tasks assigned to this team yet.</small>
+                      ) : (
+                        <div className="tf-project-team-task-list">
+                          {teamTasks.slice(0, 4).map((task) => (
+                            <div key={task.id}>
+                              <span>{task.title}</span>
+                              <small>{statusLabel(task.status)}</small>
+                            </div>
+                          ))}
+                          {teamTasks.length > 4 && <small>and {teamTasks.length - 4} more tasks</small>}
+                        </div>
+                      )}
+                    </div>
 
                     {canManageRoster && (
                       <div className="tf-project-team-add-member">
