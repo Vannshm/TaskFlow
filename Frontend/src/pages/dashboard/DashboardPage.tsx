@@ -791,6 +791,14 @@ export default function DashboardPage() {
       setTaskFormError("Task title cannot exceed 160 characters.");
       return;
     }
+    if (!taskFeatureId) {
+      setTaskFormError("Choose the Feature this task contributes to.");
+      return;
+    }
+    if (!canManageTaskProject && !taskTeamId) {
+      setTaskFormError("Choose one of your teams for this task.");
+      return;
+    }
     if (!taskProjectId || !taskCreationProjects.some((project) => project.id === taskProjectId)) {
       setTaskFormError("Choose an active project where you have access to create team work.");
       return;
@@ -1719,6 +1727,10 @@ export default function DashboardPage() {
                         const nextFeature = taskFeatures.find((feature) => feature.id === nextFeatureId);
                         if (nextFeature?.teamId && (canManageTaskProject || availableTaskTeams.some((team) => team.id === nextFeature.teamId))) {
                           setTaskTeamId(nextFeature.teamId);
+                          const owningTeam = availableTaskTeams.find((team) => team.id === nextFeature.teamId);
+                          if (taskAssigneeId && owningTeam && !owningTeam.members.some((member) => member.userId === taskAssigneeId)) {
+                            setTaskAssigneeId("");
+                          }
                         } else if (!canManageTaskProject && !taskTeamId) {
                           setTaskTeamId(availableTaskTeams[0]?.id || "");
                         }
@@ -1781,7 +1793,7 @@ export default function DashboardPage() {
             {taskFormError && <p className="tf-form-error"><AlertCircle size={14} /> {taskFormError}</p>}
             <div className="tf-modal-actions">
               <button type="button" className="tf-secondary-button" onClick={closeCreateTask} disabled={creatingTask}>Cancel</button>
-              {taskCreationProjects.length > 0 && <button type="submit" className="tf-primary-button" disabled={creatingTask || !taskProjectId || !taskFeatureId}>{creatingTask ? "Creating…" : <><Plus size={15} /> Create task</>}</button>}
+              {taskCreationProjects.length > 0 && <button type="submit" className="tf-primary-button" disabled={creatingTask || !taskProjectId || !taskFeatureId || (!canManageTaskProject && !taskTeamId)}>{creatingTask ? "Creating…" : <><Plus size={15} /> Create task</>}</button>}
             </div>
           </form>
         </div>
