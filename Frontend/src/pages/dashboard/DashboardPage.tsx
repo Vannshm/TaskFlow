@@ -244,6 +244,8 @@ export default function DashboardPage() {
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
   const [projectMilestones, setProjectMilestones] = useState<ProjectMilestone[]>([]);
   const [projectTeams, setProjectTeams] = useState<ProjectTeam[]>([]);
+  const [projectTeamsLoading, setProjectTeamsLoading] = useState(false);
+  const [projectTeamsError, setProjectTeamsError] = useState("");
   const [taskMilestones, setTaskMilestones] = useState<ProjectMilestone[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [projectJourney, setProjectJourney] = useState<ProjectJourneyEvent[]>([]);
@@ -414,17 +416,27 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!projectId || view !== "project") {
       setProjectTeams([]);
+      setProjectTeamsLoading(false);
+      setProjectTeamsError("");
       return;
     }
 
     let cancelled = false;
     setProjectTeams([]);
+    setProjectTeamsLoading(true);
+    setProjectTeamsError("");
     apiRequest<ProjectTeam[]>(`/team/projects/${projectId}`)
       .then((items) => {
         if (!cancelled) setProjectTeams(items);
       })
-      .catch(() => {
-        if (!cancelled) setProjectTeams([]);
+      .catch((error) => {
+        if (!cancelled) {
+          setProjectTeams([]);
+          setProjectTeamsError(error instanceof Error ? error.message : "Could not load project teams.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setProjectTeamsLoading(false);
       });
 
     return () => {
@@ -1267,7 +1279,21 @@ export default function DashboardPage() {
                   milestones={projectMilestones}
                   canManageMilestones={Boolean(canCreateTaskInSelectedProject)}
                   teams={projectTeams}
+                  teamsLoading={projectTeamsLoading}
+                  teamsError={projectTeamsError}
                   canManageTeams={selectedProjectMembership?.role === "OWNER"}
+                  onRefreshTeams={async () => {
+                    setProjectTeamsLoading(true);
+                    setProjectTeamsError("");
+                    try {
+                      const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
+                      setProjectTeams(items);
+                    } catch (error) {
+                      setProjectTeamsError(error instanceof Error ? error.message : "Could not load project teams.");
+                    } finally {
+                      setProjectTeamsLoading(false);
+                    }
+                  }}
                   activities={activities}
                   journeyEvents={projectJourney}
                   unreadNotifications={unreadNotifications}
