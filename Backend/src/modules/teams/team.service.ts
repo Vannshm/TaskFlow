@@ -111,7 +111,7 @@ const assertEligibleTeamLead = async (
 ) => {
   const membership = await db.projectMember.findUnique({
     where: { projectId_userId: { projectId, userId: leadUserId } },
-    select: { role: true, user: { select: { id: true } } },
+    select: { role: true },
   });
 
   if (!membership) {
@@ -301,7 +301,6 @@ export const updateProjectTeam = async (
 
     const data: Prisma.ProjectTeamUpdateInput = {};
     let nextName = team.name;
-    let nextDescription = team.description;
 
     if (input.name !== undefined) {
       nextName = normalizeTeamName(input.name);
@@ -324,8 +323,7 @@ export const updateProjectTeam = async (
     }
 
     if (input.description !== undefined) {
-      nextDescription = normalizeDescription(input.description);
-      data.description = nextDescription;
+      data.description = normalizeDescription(input.description);
     }
 
     if (input.leadUserId !== undefined) {
@@ -377,7 +375,6 @@ export const updateProjectTeam = async (
       });
     }
 
-    void nextDescription;
   });
 
   const teams = await getProjectTeams(userId, projectId);
