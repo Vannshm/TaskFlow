@@ -843,7 +843,8 @@ export const updateTaskWorkflow = async (
         data.status = TaskStatus.COMPLETED;
         data.reviewFeedback = null;
         nextStatus = TaskStatus.COMPLETED;
-        activityAction = "TASK_APPROVED";
+        // Project Journey and existing completion history use TASK_COMPLETED.
+        activityAction = "TASK_COMPLETED";
       } else {
         const normalizedFeedback = feedback?.trim() ?? "";
         if (!normalizedFeedback) {
