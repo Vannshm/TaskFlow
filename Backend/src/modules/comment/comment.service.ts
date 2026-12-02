@@ -152,13 +152,29 @@ export const comment = async (
           projectId: task.project.id,
           userId: { in: uniqueMentionIds },
         },
-        select: { userId: true },
+        select: {
+          userId: true,
+          user: { select: { name: true } },
+        },
       });
       if (projectMembers.length !== uniqueMentionIds.length) {
         throw new CommentServiceError(
           "You can only mention members of this project",
           400,
           "INVALID_MENTION_RECIPIENT",
+        );
+      }
+      const missingMentionTokens = projectMembers.filter(({ user }) => {
+        const slug = user.name.trim().toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
+        return !slug || !normalizedContent.toLowerCase().includes("@" + slug);
+      });
+      if (missingMentionTokens.length > 0) {
+        throw new CommentServiceError(
+          "Each selected teammate must be mentioned in the comment text",
+          400,
+          "MENTION_TOKEN_REQUIRED",
         );
       }
     }
