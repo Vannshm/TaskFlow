@@ -355,9 +355,9 @@ export default function DashboardPage() {
     return () => window.clearTimeout(timer);
   }, [loadDashboard]);
 
-  // Keep the inbox current while it is open so teammates see new comments and mentions.
+  // Keep the notification inbox and unread bell count fresh while the dashboard is open.
   useEffect(() => {
-    if (view !== "notifications") return;
+    if (!user?.id) return;
     let active = true;
     const refreshNotifications = async () => {
       try {
@@ -367,13 +367,12 @@ export default function DashboardPage() {
         // Preserve the last successful inbox while the network is unavailable.
       }
     };
-    void refreshNotifications();
     const intervalId = window.setInterval(() => void refreshNotifications(), 45_000);
     return () => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [view]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!projectId || view !== "project") {
