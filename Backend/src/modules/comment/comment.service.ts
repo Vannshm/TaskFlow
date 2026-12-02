@@ -117,22 +117,6 @@ export const comment = async (
     );
   }
 
-  if (uniqueMentionIds.length > 0) {
-    const projectMembers = await prisma.projectMember.findMany({
-      where: {
-        projectId: task.project.id,
-        userId: { in: uniqueMentionIds },
-      },
-      select: { userId: true },
-    });
-    if (projectMembers.length !== uniqueMentionIds.length) {
-      throw new CommentServiceError(
-        "You can only mention members of this project",
-        400,
-        "INVALID_MENTION_RECIPIENT",
-      );
-    }
-  }
 
   let parentAuthorId: string | null = null;
   if (parentId) {
@@ -162,6 +146,23 @@ export const comment = async (
   // Keep the comment, mention records, notifications and activity event in
   // one transaction so a failed notification cannot leave a partial comment.
   return prisma.$transaction(async (tx) => {
+    if (uniqueMentionIds.length > 0) {
+      const projectMembers = await tx.projectMember.findMany({
+        where: {
+          projectId: task.project.id,
+          userId: { in: uniqueMentionIds },
+        },
+        select: { userId: true },
+      });
+      if (projectMembers.length !== uniqueMentionIds.length) {
+        throw new CommentServiceError(
+          "You can only mention members of this project",
+          400,
+          "INVALID_MENTION_RECIPIENT",
+        );
+      }
+    }
+
     const createdComment = await tx.comment.create({
       data: {
         taskId,
@@ -195,13 +196,22 @@ export const comment = async (
 
     // Notify the task creator, assignee and (for replies) the parent author.
     // A direct mention takes precedence so a teammate receives only one item.
-    const discussionRecipients = [
+    const discussionCandidates = [...new Set([
       task.createdById,
       task.assignedToId,
       parentAuthorId,
-    ];
-    for (const recipientId of discussionRecipients) {
-      if (!recipientId || recipientId === userId || recipients.has(recipientId)) continue;
+    ].filter((recipientId): recipientId is string => Boolean(recipientId)))];
+    const activeDiscussionMembers = discussionCandidates.length > 0
+      ? await tx.projectMember.findMany({
+          where: {
+            projectId: task.project.id,
+            userId: { in: discussionCandidates },
+          },
+          select: { userId: true },
+        })
+      : [];
+    for (const { userId: recipientId } of activeDiscussionMembers) {
+      if (recipientId === userId || recipients.has(recipientId)) continue;
       recipients.set(recipientId, {
         type: "TASK_COMMENTED",
         title: "New task comment",
