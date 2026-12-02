@@ -820,7 +820,7 @@ export default function DashboardPage() {
     }
   };
 
-  const handleTaskWorkflowAction = async (taskId: string, action: TaskWorkflowAction | "APPROVE" | "REQUEST_CHANGES", feedback?: string) => {
+  const handleTaskWorkflowAction = useCallback(async (taskId: string, action: TaskWorkflowAction | "APPROVE" | "REQUEST_CHANGES", feedback?: string) => {
     setWorkflowActionTaskId(taskId);
     setPageError("");
     setReviewDialogError("");
@@ -839,11 +839,11 @@ export default function DashboardPage() {
       if (action === "APPROVE" || action === "REQUEST_CHANGES") setReviewDialogError(message);
       else setPageError(message);
     } finally { setWorkflowActionTaskId(null); }
-  };
-  const openTaskReview = (task: { id: string; title: string; project: { name: string } }) => {
-    setReviewTask({ id: task.id, title: task.title, projectName: task.project.name });
+  }, [projectId, refreshDashboard]);
+  const openTaskReview = useCallback((taskId: string, title: string, projectName: string) => {
+    setReviewTask({ id: taskId, title, projectName });
     setReviewDialogError("");
-  };
+  }, []);
 
   const handleMarkAllRead = async () => {
     try {
@@ -1225,7 +1225,7 @@ export default function DashboardPage() {
                               <small>{task.project.name}</small>
                             </div>
                             <span className={`tf-status-pill task-${task.status.toLowerCase()}`}>{statusLabel(task.status)}</span>
-                            <TaskWorkflowActions task={task} busy={workflowActionTaskId === task.id} onAction={(action) => void handleTaskWorkflowAction(task.id, action)} onReview={() => openTaskReview(task)} />
+                            <TaskWorkflowActions taskId={task.id} task={task} busy={workflowActionTaskId === task.id} onAction={handleTaskWorkflowAction} onReview={openTaskReview} />
                           </article>
                         ))}
                       </div>
@@ -1281,7 +1281,7 @@ export default function DashboardPage() {
                   }}
                   activities={activities}
                   journeyEvents={projectJourney}
-                  onTaskWorkflowAction={(taskId, action) => handleTaskWorkflowAction(taskId, action)}
+                  onTaskWorkflowAction={handleTaskWorkflowAction}
                   onReviewTask={openTaskReview}
                   workflowActionTaskId={workflowActionTaskId}
                   unreadNotifications={unreadNotifications}
@@ -1463,7 +1463,7 @@ export default function DashboardPage() {
                           >
                             <MessageSquare size={13} /> Discuss
                           </button>
-                          <TaskWorkflowActions task={task} busy={workflowActionTaskId === task.id} onAction={(action) => void handleTaskWorkflowAction(task.id, action)} onReview={() => openTaskReview(task)} />
+                          <TaskWorkflowActions taskId={task.id} task={task} busy={workflowActionTaskId === task.id} onAction={handleTaskWorkflowAction} onReview={openTaskReview} />
                         </article>
                       ))}
                     </div>
@@ -1488,7 +1488,7 @@ export default function DashboardPage() {
                           >
                             <MessageSquare size={13} /> Discuss
                           </button>
-                          <TaskWorkflowActions task={task} busy={workflowActionTaskId === task.id} onAction={(action) => void handleTaskWorkflowAction(task.id, action)} onReview={() => openTaskReview(task)} />
+                          <TaskWorkflowActions taskId={task.id} task={task} busy={workflowActionTaskId === task.id} onAction={handleTaskWorkflowAction} onReview={openTaskReview} />
                         </article>
                       ))}
                     </div>

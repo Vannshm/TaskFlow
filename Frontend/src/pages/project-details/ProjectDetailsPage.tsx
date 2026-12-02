@@ -74,7 +74,7 @@ interface ProjectDetailsPageProps {
   onInviteMember: () => void;
   onOpenTaskDiscussion: (task: ProjectTask) => void;
   onTaskWorkflowAction: (taskId: string, action: TaskWorkflowAction) => Promise<void>;
-  onReviewTask: (task: ProjectTask) => void;
+  onReviewTask: (taskId: string, title: string, projectName: string) => void;
   workflowActionTaskId: string | null;
   onCreateFeature: (payload: { name: string; description: string; teamId: string | null }) => Promise<void>;
   onUpdateFeature: (featureId: string, payload: { name?: string; description?: string; teamId?: string | null }) => Promise<void>;
@@ -349,10 +349,10 @@ export default function ProjectDetailsPage({
     });
     return grouped;
   }, [tasks]);
-  const visibleTasks = tasks.filter((task) =>
+  const visibleTasks = useMemo(() => tasks.filter((task) =>
     (taskStatusFilter === "ALL" || task.status === taskStatusFilter) &&
     (taskTeamFilter === "ALL" || task.teamId === taskTeamFilter),
-  );
+  ), [tasks, taskStatusFilter, taskTeamFilter]);
   const projectAdmins = project.members.filter((member) => member.role === "ADMIN");
   const memberTeams = teams.filter((team) =>
     team.members.some((member) => member.userId === currentUserId),
@@ -443,7 +443,7 @@ export default function ProjectDetailsPage({
           <button className="tf-task-discuss-button" type="button" onClick={() => onOpenTaskDiscussion(task)} aria-label={`Open discussion for ${task.title}`}>
             <MessageSquare size={13} /> Discuss
           </button>
-          <TaskWorkflowActions task={task} busy={workflowActionTaskId === task.id} onAction={(action) => void onTaskWorkflowAction(task.id, action)} onReview={() => onReviewTask(task)} />
+          <TaskWorkflowActions taskId={task.id} task={task} busy={workflowActionTaskId === task.id} onAction={onTaskWorkflowAction} onReview={onReviewTask} />
         </article>
       ))}
     </div>
