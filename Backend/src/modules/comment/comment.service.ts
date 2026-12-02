@@ -117,7 +117,6 @@ export const comment = async (
     );
   }
 
-
   let parentAuthorId: string | null = null;
   if (parentId) {
     // Replies attach to an active top-level comment. One reply level keeps
@@ -164,11 +163,13 @@ export const comment = async (
           "INVALID_MENTION_RECIPIENT",
         );
       }
-      const missingMentionTokens = projectMembers.filter(({ user }) => {
+      const missingMentionTokens = projectMembers.filter(({ userId: mentionedUserId, user }) => {
         const slug = user.name.trim().toLowerCase()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-+|-+$/g, "");
-        return !slug || !normalizedContent.toLowerCase().includes("@" + slug);
+        const token = "@" + (slug || "teammate-" + mentionedUserId.slice(0, 8).toLowerCase());
+        const tokenPattern = new RegExp("(^|[^a-z0-9-])" + token + "($|[^a-z0-9-])", "i");
+        return !tokenPattern.test(normalizedContent);
       });
       if (missingMentionTokens.length > 0) {
         throw new CommentServiceError(
