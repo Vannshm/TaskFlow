@@ -225,13 +225,17 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
   const [projectFeatures, setProjectFeatures] = useState<ProjectFeature[]>([]);
+  const [projectFeaturesProjectId, setProjectFeaturesProjectId] = useState<string | null>(null);
   const [projectTeams, setProjectTeams] = useState<ProjectTeam[]>([]);
-  const [projectTeamsLoading, setProjectTeamsLoading] = useState(false);
+  const [projectTeamsProjectId, setProjectTeamsProjectId] = useState<string | null>(null);
+  const [projectTeamsRefreshing, setProjectTeamsRefreshing] = useState(false);
   const [projectTeamsError, setProjectTeamsError] = useState("");
   const [taskFeatures, setTaskFeatures] = useState<ProjectFeature[]>([]);
   const [taskTeams, setTaskTeams] = useState<ProjectTeam[]>([]);
+  const [taskDataProjectId, setTaskDataProjectId] = useState<string | null>(null);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [projectJourney, setProjectJourney] = useState<ProjectJourneyEvent[]>([]);
+  const [projectJourneyProjectId, setProjectJourneyProjectId] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -290,6 +294,17 @@ export default function DashboardPage() {
   } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  // Scope loaded data to its source project so switching projects cannot
+  // briefly render another project's Features, teams, or activity.
+  const projectFeaturesForSelectedProject = projectFeaturesProjectId === projectId ? projectFeatures : [];
+  const projectTeamsForSelectedProject = projectTeamsProjectId === projectId ? projectTeams : [];
+  const projectTeamsLoading =
+    projectTeamsRefreshing || (view === "project" && Boolean(projectId) && projectTeamsProjectId !== projectId);
+  const projectTeamsErrorForSelectedProject = projectTeamsProjectId === projectId ? projectTeamsError : "";
+  const taskFeaturesForSelectedProject = taskDataProjectId === taskProjectId ? taskFeatures : [];
+  const taskTeamsForSelectedProject = taskDataProjectId === taskProjectId ? taskTeams : [];
+  const projectJourneyForSelectedProject = projectJourneyProjectId === projectId ? projectJourney : [];
+
   const loadDashboard = useCallback(async () => {
     const requests = await Promise.allSettled([
       apiRequest<User>("/auth/me"),
@@ -342,18 +357,22 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!projectId || view !== "project") {
-      setProjectFeatures([]);
       return;
     }
 
     let cancelled = false;
-    setProjectFeatures([]);
     apiRequest<ProjectFeature[]>(`/feature/projects/${projectId}`)
       .then((items) => {
-        if (!cancelled) setProjectFeatures(items);
+        if (!cancelled) {
+          setProjectFeatures(items);
+          setProjectFeaturesProjectId(projectId);
+        }
       })
       .catch(() => {
-        if (!cancelled) setProjectFeatures([]);
+        if (!cancelled) {
+          setProjectFeatures([]);
+          setProjectFeaturesProjectId(projectId);
+        }
       });
 
     return () => {
@@ -363,28 +382,24 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!projectId || view !== "project") {
-      setProjectTeams([]);
-      setProjectTeamsLoading(false);
-      setProjectTeamsError("");
       return;
     }
 
     let cancelled = false;
-    setProjectTeams([]);
-    setProjectTeamsLoading(true);
-    setProjectTeamsError("");
     apiRequest<ProjectTeam[]>(`/team/projects/${projectId}`)
       .then((items) => {
-        if (!cancelled) setProjectTeams(items);
+        if (!cancelled) {
+          setProjectTeams(items);
+          setProjectTeamsError("");
+          setProjectTeamsProjectId(projectId);
+        }
       })
       .catch((error) => {
         if (!cancelled) {
           setProjectTeams([]);
           setProjectTeamsError(error instanceof Error ? error.message : "Could not load project teams.");
+          setProjectTeamsProjectId(projectId);
         }
-      })
-      .finally(() => {
-        if (!cancelled) setProjectTeamsLoading(false);
       });
 
     return () => {
@@ -394,18 +409,22 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!projectId || view !== "project") {
-      setProjectJourney([]);
       return;
     }
 
     let cancelled = false;
-    setProjectJourney([]);
     apiRequest<ProjectJourneyEvent[]>(`/activity/projects/${projectId}/journey`)
       .then((events) => {
-        if (!cancelled) setProjectJourney(events);
+        if (!cancelled) {
+          setProjectJourney(events);
+          setProjectJourneyProjectId(projectId);
+        }
       })
       .catch(() => {
-        if (!cancelled) setProjectJourney([]);
+        if (!cancelled) {
+          setProjectJourney([]);
+          setProjectJourneyProjectId(projectId);
+        }
       });
 
     return () => {
@@ -415,15 +434,10 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!showCreateTask || !taskProjectId) {
-      setTaskFeatures([]);
-      setTaskTeams([]);
-      setTaskFeatureId("");
       return;
     }
 
     let cancelled = false;
-    setTaskFeatures([]);
-    setTaskTeams([]);
     Promise.all([
       apiRequest<ProjectFeature[]>(`/feature/projects/${taskProjectId}`),
       apiRequest<ProjectTeam[]>(`/team/projects/${taskProjectId}`),
@@ -432,6 +446,7 @@ export default function DashboardPage() {
         if (cancelled) return;
         setTaskFeatures(featureItems);
         setTaskTeams(teamItems);
+        setTaskDataProjectId(taskProjectId);
 
         const memberTeam = teamItems.find((team) =>
           team.members.some((member) => member.userId === user?.id),
@@ -445,6 +460,9 @@ export default function DashboardPage() {
       })
       .catch((error) => {
         if (!cancelled) {
+          setTaskFeatures([]);
+          setTaskTeams([]);
+          setTaskDataProjectId(taskProjectId);
           setTaskFormError(error instanceof Error ? error.message : "Could not load Features and teams.");
         }
       });
@@ -524,8 +542,8 @@ export default function DashboardPage() {
     [projects],
   );
   const selectedUserTeams = useMemo(
-    () => projectTeams.filter((team) => team.members.some((member) => member.userId === user?.id)),
-    [projectTeams, user?.id],
+    () => projectTeamsForSelectedProject.filter((team) => team.members.some((member) => member.userId === user?.id)),
+    [projectTeamsForSelectedProject, user?.id],
   );
   const taskCreationProjects = useMemo(
     () => activeProjects.filter((project) =>
@@ -546,8 +564,8 @@ export default function DashboardPage() {
   const selectedTaskProjectMembership = selectedTaskProject?.members.find((member) => member.user.id === user?.id);
   const canManageTaskProject = selectedTaskProjectMembership?.role === "OWNER" || selectedTaskProjectMembership?.role === "ADMIN";
   const availableTaskTeams = canManageTaskProject
-    ? taskTeams
-    : taskTeams.filter((team) => team.members.some((member) => member.userId === user?.id));
+    ? taskTeamsForSelectedProject
+    : taskTeamsForSelectedProject.filter((team) => team.members.some((member) => member.userId === user?.id));
   const selectedTaskTeam = taskTeamId && taskTeamId !== "__none__"
     ? availableTaskTeams.find((team) => team.id === taskTeamId)
     : undefined;
@@ -832,6 +850,7 @@ export default function DashboardPage() {
         try {
           const events = await apiRequest<ProjectJourneyEvent[]>("/activity/projects/" + projectId + "/journey");
           setProjectJourney(events);
+          setProjectJourneyProjectId(projectId);
         } catch { /* Keep current journey if refreshing it fails. */ }
       }
     } catch (error) {
@@ -839,11 +858,11 @@ export default function DashboardPage() {
       if (action === "APPROVE" || action === "REQUEST_CHANGES") setReviewDialogError(message);
       else setPageError(message);
     } finally { setWorkflowActionTaskId(null); }
-  }, [projectId, refreshDashboard]);
+  }, [projectId, refreshDashboard, setReviewDialogError, setReviewTask]);
   const openTaskReview = useCallback((taskId: string, title: string, projectName: string) => {
     setReviewTask({ id: taskId, title, projectName });
     setReviewDialogError("");
-  }, []);
+  }, [setReviewDialogError, setReviewTask]);
 
   const handleMarkAllRead = async () => {
     try {
@@ -1261,26 +1280,28 @@ export default function DashboardPage() {
                   tasks={selectedProjectTasks}
                   currentUserId={user?.id || ""}
                   canCreateTask={Boolean(canCreateTaskInSelectedProject)}
-                  features={projectFeatures}
+                  features={projectFeaturesForSelectedProject}
                   canManageFeatures={selectedProjectMembership?.role === "OWNER" || selectedProjectMembership?.role === "ADMIN"}
-                  teams={projectTeams}
+                  teams={projectTeamsForSelectedProject}
                   teamsLoading={projectTeamsLoading}
-                  teamsError={projectTeamsError}
+                  teamsError={projectTeamsErrorForSelectedProject}
                   canManageTeams={selectedProjectMembership?.role === "OWNER"}
                   onRefreshTeams={async () => {
-                    setProjectTeamsLoading(true);
+                    setProjectTeamsRefreshing(true);
                     setProjectTeamsError("");
                     try {
                       const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`, { cache: "reload" });
                       setProjectTeams(items);
+                      setProjectTeamsProjectId(selectedProject.id);
                     } catch (error) {
                       setProjectTeamsError(error instanceof Error ? error.message : "Could not load project teams.");
+                      setProjectTeamsProjectId(selectedProject.id);
                     } finally {
-                      setProjectTeamsLoading(false);
+                      setProjectTeamsRefreshing(false);
                     }
                   }}
                   activities={activities}
-                  journeyEvents={projectJourney}
+                  journeyEvents={projectJourneyForSelectedProject}
                   onTaskWorkflowAction={handleTaskWorkflowAction}
                   onReviewTask={openTaskReview}
                   workflowActionTaskId={workflowActionTaskId}
@@ -1299,6 +1320,7 @@ export default function DashboardPage() {
                     });
                     const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
                     setProjectTeams(items);
+                    setProjectTeamsProjectId(selectedProject.id);
                     setPageNotice("Project team created successfully.");
                   }}
                   onUpdateTeam={async (teamId, payload) => {
@@ -1308,6 +1330,7 @@ export default function DashboardPage() {
                     });
                     const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
                     setProjectTeams(items);
+                    setProjectTeamsProjectId(selectedProject.id);
                     setPageNotice("Project team updated successfully.");
                   }}
                   onDeleteTeam={async (teamId) => {
@@ -1315,6 +1338,7 @@ export default function DashboardPage() {
                       method: "DELETE",
                     });
                     setProjectTeams((current) => current.filter((team) => team.id !== teamId));
+                    setProjectTeamsProjectId(selectedProject.id);
                     setPageNotice("Project team deleted successfully.");
                   }}
                   onAddTeamMember={async (teamId, memberUserId) => {
@@ -1324,6 +1348,7 @@ export default function DashboardPage() {
                     });
                     const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
                     setProjectTeams(items);
+                    setProjectTeamsProjectId(selectedProject.id);
                     setPageNotice("Member added to the team.");
                   }}
                   onRemoveTeamMember={async (teamId, memberUserId) => {
@@ -1332,6 +1357,7 @@ export default function DashboardPage() {
                     });
                     const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
                     setProjectTeams(items);
+                    setProjectTeamsProjectId(selectedProject.id);
                     setPageNotice("Member removed from the team.");
                   }}
                   onCreateFeature={async (payload) => {
@@ -1341,6 +1367,7 @@ export default function DashboardPage() {
                     });
                     const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
                     setProjectFeatures(items);
+                    setProjectFeaturesProjectId(selectedProject.id);
                     setPageNotice("Feature created successfully.");
                   }}
                   onUpdateFeature={async (featureId, payload) => {
@@ -1350,6 +1377,7 @@ export default function DashboardPage() {
                     });
                     const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
                     setProjectFeatures(items);
+                    setProjectFeaturesProjectId(selectedProject.id);
                     setPageNotice("Feature updated successfully.");
                   }}
                   onDeleteFeature={async (featureId) => {
@@ -1361,6 +1389,7 @@ export default function DashboardPage() {
                       : task));
                     const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
                     setProjectFeatures(items);
+                    setProjectFeaturesProjectId(selectedProject.id);
                     setPageNotice("Feature deleted. Its tasks are still in the project.");
                   }}
                   onReorderFeatures={async (orderedIds) => {
@@ -1369,6 +1398,7 @@ export default function DashboardPage() {
                       body: JSON.stringify({ orderedIds }),
                     });
                     setProjectFeatures(items);
+                    setProjectFeaturesProjectId(selectedProject.id);
                   }}
                   onAssignTaskFeature={async (taskId, featureId) => {
                     const updated = await apiRequest<Pick<ProjectTask, "featureId" | "feature">>(`/tasks/${taskId}`, {
@@ -1380,6 +1410,7 @@ export default function DashboardPage() {
                       : task));
                     const items = await apiRequest<ProjectFeature[]>(`/feature/projects/${selectedProject.id}`);
                     setProjectFeatures(items);
+                    setProjectFeaturesProjectId(selectedProject.id);
                   }}
                   onAssignTaskTeam={async (taskId, teamId) => {
                     const updated = await apiRequest<Pick<ProjectTask, "teamId" | "team">>(`/tasks/${taskId}`, {
@@ -1636,7 +1667,7 @@ export default function DashboardPage() {
                       onChange={(event) => {
                         const nextFeatureId = event.target.value;
                         setTaskFeatureId(nextFeatureId);
-                        const nextFeature = taskFeatures.find((feature) => feature.id === nextFeatureId);
+                        const nextFeature = taskFeaturesForSelectedProject.find((feature) => feature.id === nextFeatureId);
                         if (nextFeature?.teamId && (canManageTaskProject || availableTaskTeams.some((team) => team.id === nextFeature.teamId))) {
                           setTaskTeamId(nextFeature.teamId);
                           const owningTeam = availableTaskTeams.find((team) => team.id === nextFeature.teamId);
@@ -1650,7 +1681,7 @@ export default function DashboardPage() {
                       required
                     >
                       <option value="">Select a Feature</option>
-                      {taskFeatures.map((feature) => (
+                      {taskFeaturesForSelectedProject.map((feature) => (
                         <option key={feature.id} value={feature.id}>
                           {feature.name}{feature.team?.name ? ` · ${feature.team.name}` : ""}
                         </option>
