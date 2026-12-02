@@ -150,3 +150,33 @@
 }
 
 .tf-comment-content.is-deleted { color: #9aa4b1; font-style: italic; }
+
+.tf-comment-mention-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  color: #7e8a9a;
+  font-size: 9px;
+}
+.tf-comment-mention-picker select {
+  max-width: 190px;
+  padding: 5px 8px;
+  border: 1px solid #e3e9f1;
+  border-radius: 7px;
+  color: #627087;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.tf-comment-mention-picker select:focus {
+  outline: 2px solid rgba(52, 120, 216, .18);
+  border-color: #b8d0f4;
+}
+.tf-comment-mention {
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: #326ab1;
+  background: #edf4ff;
+  font-weight: 650;
+}

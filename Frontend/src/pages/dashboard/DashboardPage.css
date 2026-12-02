@@ -792,3 +792,5 @@
   .tf-search-invite-cta button { width: 100%; justify-content: center; }
   .tf-project-member-heading-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
+
+.tf-notification-context { display: block; margin-top: 3px; color: #7f8a9a !important; }

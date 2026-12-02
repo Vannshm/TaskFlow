@@ -355,6 +355,25 @@ export default function DashboardPage() {
     return () => window.clearTimeout(timer);
   }, [loadDashboard]);
 
+  // Keep the notification inbox and unread bell count fresh while the dashboard is open.
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    const refreshNotifications = async () => {
+      try {
+        const items = await apiRequest<NotificationItem[]>("/notifications/", { cache: "reload" });
+        if (active) setNotifications(items);
+      } catch {
+        // Preserve the last successful inbox while the network is unavailable.
+      }
+    };
+    const intervalId = window.setInterval(() => void refreshNotifications(), 45_000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [user?.id]);
+
   useEffect(() => {
     if (!projectId || view !== "project") {
       return;
@@ -1545,7 +1564,7 @@ export default function DashboardPage() {
             {view === "notifications" && (
               <section className="tf-panel tf-full-panel">
                 <div className="tf-panel-heading"><div><h2>Notifications</h2><p>Your latest updates from TaskFlow</p></div>{unreadNotifications > 0 && <button className="tf-secondary-button tf-small-button" onClick={() => void handleMarkAllRead()}>Mark all read</button>}</div>
-                {notifications.length === 0 ? <div className="tf-empty-state"><span className="tf-empty-icon"><Bell size={20} /></span><strong>You’re all caught up</strong><p>New notifications will appear here.</p></div> : <div className="tf-notification-list">{notifications.map((notification) => <article className={`tf-notification-row ${notification.readAt ? "is-read" : "is-unread"}`} key={notification.id}><span className="tf-notification-indicator" /><div><strong>{notification.title}</strong><p>{notification.message}</p><small>{timeAgo(notification.createdAt)}</small></div>{!notification.readAt && <button className="tf-mark-read" onClick={() => void handleMarkRead(notification.id)}>Mark read</button>}</article>)}</div>}
+                {notifications.length === 0 ? <div className="tf-empty-state"><span className="tf-empty-icon"><Bell size={20} /></span><strong>You’re all caught up</strong><p>New notifications will appear here.</p></div> : <div className="tf-notification-list">{notifications.map((notification) => <article className={`tf-notification-row ${notification.readAt ? "is-read" : "is-unread"}`} key={notification.id}><span className="tf-notification-indicator" /><div><strong>{notification.title}</strong><p>{notification.message}</p><small>{timeAgo(notification.createdAt)}</small>{notification.relatedTask && <small className="tf-notification-context">{notification.relatedTask.title}{notification.relatedProject ? " · " + notification.relatedProject.name : ""}</small>}</div>{!notification.readAt && <button className="tf-mark-read" onClick={() => void handleMarkRead(notification.id)}>Mark read</button>}</article>)}</div>}
               </section>
             )}
 

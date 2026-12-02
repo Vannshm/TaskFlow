@@ -55,6 +55,7 @@ enum NotificationType {
   TASK_ASSIGNED
   TASK_UPDATED
   TASK_COMMENTED
+  COMMENT_MENTIONED
   MEMBER_JOINED
 }
 
@@ -97,6 +98,7 @@ model User {
 
   // Comments written by this user
   comments Comment[] @relation("CommentAuthor")
+  commentMentions CommentMention[]
 
   // Invitations sent by this user
   sentInvitations Invitation[] @relation("InvitationSender")
@@ -309,9 +311,22 @@ model Comment {
 
   parent  Comment?  @relation("CommentThread", fields: [parentId], references: [id], onDelete: Cascade)
   replies Comment[] @relation("CommentThread")
+  mentions CommentMention[]
 
   @@index([taskId, createdAt])
   @@index([parentId, createdAt])
+}
+
+model CommentMention {
+  commentId String @db.Uuid
+  userId    String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([userId, createdAt])
 }
 
 // ==========================================

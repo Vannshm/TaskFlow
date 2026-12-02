@@ -4,6 +4,7 @@ import {
   getComment,
   updateComment,
   deleteComment,
+  getMentionableUsers,
 } from "./comment.service";
 
 const MAX_COMMENT_LENGTH = 5000;
@@ -25,6 +26,36 @@ function getUuidParam(value: unknown): string | null {
   const normalized = value.trim();
   return normalized && UUID_PATTERN.test(normalized) ? normalized : null;
 }
+
+function validateMentionUserIds(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 20) return null;
+  const ids: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !UUID_PATTERN.test(item.trim())) return null;
+    ids.push(item.trim());
+  }
+  return [...new Set(ids)];
+}
+
+export const GetMentionableUsers: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+
+    const taskId = getUuidParam(req.params.taskId);
+    if (!taskId) return res.status(400).json({ success: false, message: "Invalid task ID" });
+
+    const users = await getMentionableUsers(userId, taskId);
+    return res.status(200).json({
+      success: true,
+      message: "Mentionable project members fetched successfully",
+      data: users,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 export const Comment: RequestHandler = async (req, res, next) => {
   try {
@@ -62,11 +93,20 @@ export const Comment: RequestHandler = async (req, res, next) => {
       });
     }
 
+    const mentionUserIds = validateMentionUserIds(req.body.mentionUserIds);
+    if (!mentionUserIds) {
+      return res.status(400).json({
+        success: false,
+        message: "Mention recipients must be a list of up to 20 valid user IDs",
+      });
+    }
+
     const createdComment = await comment(
       userId,
       taskId,
       content,
       typeof parentId === "string" ? parentId.trim() : null,
+      mentionUserIds,
     );
 
     return res.status(201).json({
