@@ -175,11 +175,11 @@ export default function TaskCommentsDialog({
     const token = mentionToken(mentionedUser.name);
     if (target === "root") {
       if (draftMentionIds.includes(userId)) return;
-      setDraft((current) => current + (current && !/\\s$/.test(current) ? " " : "") + token + " ");
+      setDraft((current) => current + (current && !/\s$/.test(current) ? " " : "") + token + " ");
       setDraftMentionIds((current) => [...current, userId]);
     } else {
       if (replyMentionIds.includes(userId)) return;
-      setReplyDraft((current) => current + (current && !/\\s$/.test(current) ? " " : "") + token + " ");
+      setReplyDraft((current) => current + (current && !/\s$/.test(current) ? " " : "") + token + " ");
       setReplyMentionIds((current) => [...current, userId]);
     }
   };
