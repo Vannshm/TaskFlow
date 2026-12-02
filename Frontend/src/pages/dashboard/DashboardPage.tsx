@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Bell,
   CalendarDays,
-  Check,
   CheckCircle2,
   Clock3,
   ChevronDown,
@@ -43,14 +42,9 @@ import InviteMemberDialog, {
   type CreateInvitationPayload,
   type InviteCandidate,
 } from "../../components/InviteMemberDialog";
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
-
-interface ApiResponse<T> {
-  success: boolean;
-  message?: string;
-  data: T;
-}
+import TaskWorkflowActions, { type TaskWorkflowAction } from "../../components/TaskWorkflowActions";
+import TaskReviewDialog from "../../components/TaskReviewDialog";
+import { apiRequest, clearApiCache } from "../../lib/apiClient";
 
 interface DashboardSummary {
   projects: { total: number; active: number; completed: number; archived: number };
@@ -73,6 +67,11 @@ interface Task {
   dueDate: string | null;
   createdAt: string;
   updatedAt: string;
+  reviewFeedback: string | null;
+  submittedForReviewAt: string | null;
+  reviewedAt: string | null;
+  reviewedBy: Pick<User, "id" | "name" | "avatarUrl"> | null;
+  workflowPermissions: { canStart: boolean; canSubmitForReview: boolean; canReview: boolean };
   project: { id: string; name: string; status: string };
 }
 
@@ -169,24 +168,6 @@ const EMPTY_SUMMARY: DashboardSummary = {
   projects: { total: 0, active: 0, completed: 0, archived: 0 },
   tasks: { total: 0, todo: 0, inProgress: 0, inReview: 0, completed: 0, overdue: 0 },
 };
-
-async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    credentials: "include",
-    headers: {
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...options.headers,
-    },
-  });
-
-  const result = (await response.json().catch(() => null)) as ApiResponse<T> | null;
-  if (!response.ok || !result?.success) {
-    throw new Error(result?.message || `Request failed (${response.status})`);
-  }
-  return result.data;
-}
 
 const searchWorkspaceUsers = (query: string) =>
   apiRequest<SearchUserResult[]>(`/user/search?q=${encodeURIComponent(query)}`);
@@ -293,7 +274,9 @@ export default function DashboardPage() {
   const [creatingTask, setCreatingTask] = useState(false);
   const [taskFormError, setTaskFormError] = useState("");
   const [pageNotice, setPageNotice] = useState("");
-  const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
+  const [workflowActionTaskId, setWorkflowActionTaskId] = useState<string | null>(null);
+  const [reviewTask, setReviewTask] = useState<{ id: string; title: string; projectName: string } | null>(null);
+  const [reviewDialogError, setReviewDialogError] = useState("");
   const [discussionTask, setDiscussionTask] = useState<{
     id: string;
     title: string;
@@ -313,59 +296,21 @@ export default function DashboardPage() {
       apiRequest<DashboardSummary>("/dashboard/summary"),
       apiRequest<Project[]>("/project/projects"),
       apiRequest<Task[]>("/tasks/"),
+      apiRequest<ProjectTask[]>("/tasks/projects"),
       apiRequest<{ totalActivities: number; activities: ActivityItem[] }>("/dashboard/recent-activity"),
       apiRequest<NotificationItem[]>("/notifications/"),
       apiRequest<{ TotalInvitations: number; invitations: Invitation[] }>("/invitation/invitations"),
     ]);
-
     const errors: string[] = [];
-    const [userResult, summaryResult, projectResult, taskResult, activityResult, notificationResult, invitationResult] = requests;
-
+    const [userResult, summaryResult, projectResult, taskResult, projectTasksResult, activityResult, notificationResult, invitationResult] = requests;
     if (userResult.status === "fulfilled") setUser(userResult.value);
     else setPageError(userResult.reason instanceof Error ? userResult.reason.message : "Could not verify your session.");
-
     if (summaryResult.status === "fulfilled") setSummary(summaryResult.value);
     else errors.push("Dashboard summary could not be loaded.");
-    if (projectResult.status === "fulfilled") {
-      const projectList = projectResult.value;
-      setProjects(projectList);
-
-      // The personal /tasks endpoint only returns tasks assigned to the
-      // current user. Load each member-visible project task board as well,
-      // so the dashboard can show the team's complete project workload.
-      const projectTaskResults = await Promise.allSettled(
-        projectList.map(async (project) => {
-          const projectTasks = await apiRequest<Omit<ProjectTask, "project">[]>(
-            `/tasks/project/${project.id}/tasks`,
-          );
-          return projectTasks.map((task) => ({
-            ...task,
-            project: {
-              id: project.id,
-              name: project.name,
-              status: project.status,
-            },
-          }));
-        }),
-      );
-
-      const allProjectTasks: ProjectTask[] = [];
-      let projectTaskLoadFailed = false;
-      projectTaskResults.forEach((result) => {
-        if (result.status === "fulfilled") allProjectTasks.push(...result.value);
-        else projectTaskLoadFailed = true;
-      });
-      allProjectTasks.sort(
-        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-      );
-      setProjectTasks(allProjectTasks);
-      if (projectTaskLoadFailed) errors.push("Some project task boards could not be loaded.");
-    } else {
-      setProjects([]);
-      setProjectTasks([]);
-      errors.push("Projects could not be loaded.");
-    }
-
+    if (projectResult.status === "fulfilled") setProjects(projectResult.value);
+    else { setProjects([]); errors.push("Projects could not be loaded."); }
+    if (projectTasksResult.status === "fulfilled") setProjectTasks([...projectTasksResult.value].sort((a,b) => new Date(b.updatedAt).getTime()-new Date(a.updatedAt).getTime()));
+    else { setProjectTasks([]); errors.push("Project tasks could not be loaded."); }
     if (taskResult.status === "fulfilled") setTasks(taskResult.value);
     else errors.push("Your assigned tasks could not be loaded.");
     if (activityResult.status === "fulfilled") setActivities(activityResult.value.activities || []);
@@ -374,13 +319,13 @@ export default function DashboardPage() {
     else errors.push("Notifications could not be loaded.");
     if (invitationResult.status === "fulfilled") setInvitations(invitationResult.value.invitations || []);
     else errors.push("Invitations could not be loaded.");
-
     setSectionErrors(errors);
     setLoading(false);
   }, []);
 
   const refreshDashboard = useCallback(async () => {
     setRefreshing(true);
+    clearApiCache();
     setPageError("");
     setSectionErrors([]);
     try {
@@ -642,20 +587,6 @@ export default function DashboardPage() {
     [tasks, taskFilter],
   );
 
-  const canCompleteProjectTask = useCallback((task: ProjectTask) => {
-    const currentUserId = user?.id;
-    if (!currentUserId) return false;
-
-    const project = projects.find((item) => item.id === task.project.id);
-    const membership = project?.members.find((member) => member.user.id === currentUserId);
-    return (
-      task.assignedTo?.id === currentUserId ||
-      task.createdBy.id === currentUserId ||
-      membership?.role === "OWNER" ||
-      membership?.role === "ADMIN"
-    );
-  }, [projects, user?.id]);
-
   const weeklyProgress = useMemo(() => {
     const today = new Date();
     const mondayOffset = (today.getDay() + 6) % 7;
@@ -889,28 +820,30 @@ export default function DashboardPage() {
     }
   };
 
-  const handleCompleteTask = async (taskId: string) => {
-    setCompletingTaskId(taskId);
+  const handleTaskWorkflowAction = useCallback(async (taskId: string, action: TaskWorkflowAction | "APPROVE" | "REQUEST_CHANGES", feedback?: string) => {
+    setWorkflowActionTaskId(taskId);
+    setPageError("");
+    setReviewDialogError("");
     try {
-      await apiRequest<Task>(`/tasks/${taskId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "COMPLETED" }),
-      });
+      await apiRequest("/tasks/" + taskId + "/workflow", { method: "PATCH", body: JSON.stringify({ action, ...(feedback ? { feedback } : {}) }) });
+      if (action === "APPROVE" || action === "REQUEST_CHANGES") setReviewTask(null);
       await refreshDashboard();
       if (projectId) {
         try {
-          const events = await apiRequest<ProjectJourneyEvent[]>(`/activity/projects/${projectId}/journey`);
+          const events = await apiRequest<ProjectJourneyEvent[]>("/activity/projects/" + projectId + "/journey");
           setProjectJourney(events);
-        } catch {
-          // Keep the current journey visible if its refresh fails.
-        }
+        } catch { /* Keep current journey if refreshing it fails. */ }
       }
     } catch (error) {
-      setPageError(error instanceof Error ? error.message : "Could not update task.");
-    } finally {
-      setCompletingTaskId(null);
-    }
-  };
+      const message = error instanceof Error ? error.message : "Could not update this task.";
+      if (action === "APPROVE" || action === "REQUEST_CHANGES") setReviewDialogError(message);
+      else setPageError(message);
+    } finally { setWorkflowActionTaskId(null); }
+  }, [projectId, refreshDashboard]);
+  const openTaskReview = useCallback((taskId: string, title: string, projectName: string) => {
+    setReviewTask({ id: taskId, title, projectName });
+    setReviewDialogError("");
+  }, []);
 
   const handleMarkAllRead = async () => {
     try {
@@ -1292,11 +1225,7 @@ export default function DashboardPage() {
                               <small>{task.project.name}</small>
                             </div>
                             <span className={`tf-status-pill task-${task.status.toLowerCase()}`}>{statusLabel(task.status)}</span>
-                            {task.status !== "COMPLETED" && (
-                              <button className="tf-complete-button" onClick={() => void handleCompleteTask(task.id)} disabled={completingTaskId === task.id}>
-                                {completingTaskId === task.id ? "Saving…" : <><Check size={13} /> Complete</>}
-                              </button>
-                            )}
+                            <TaskWorkflowActions taskId={task.id} task={task} busy={workflowActionTaskId === task.id} onAction={handleTaskWorkflowAction} onReview={openTaskReview} />
                           </article>
                         ))}
                       </div>
@@ -1342,7 +1271,7 @@ export default function DashboardPage() {
                     setProjectTeamsLoading(true);
                     setProjectTeamsError("");
                     try {
-                      const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`);
+                      const items = await apiRequest<ProjectTeam[]>(`/team/projects/${selectedProject.id}`, { cache: "reload" });
                       setProjectTeams(items);
                     } catch (error) {
                       setProjectTeamsError(error instanceof Error ? error.message : "Could not load project teams.");
@@ -1352,6 +1281,9 @@ export default function DashboardPage() {
                   }}
                   activities={activities}
                   journeyEvents={projectJourney}
+                  onTaskWorkflowAction={handleTaskWorkflowAction}
+                  onReviewTask={openTaskReview}
+                  workflowActionTaskId={workflowActionTaskId}
                   unreadNotifications={unreadNotifications}
                   pendingInvitations={invitations.length}
                   onBackToProjects={() => openView("projects")}
@@ -1531,11 +1463,7 @@ export default function DashboardPage() {
                           >
                             <MessageSquare size={13} /> Discuss
                           </button>
-                          {task.status !== "COMPLETED" && canCompleteProjectTask(task) && (
-                            <button className="tf-complete-button" onClick={() => void handleCompleteTask(task.id)} disabled={completingTaskId === task.id}>
-                              {completingTaskId === task.id ? "Saving…" : <><Check size={13} /> Complete</>}
-                            </button>
-                          )}
+                          <TaskWorkflowActions taskId={task.id} task={task} busy={workflowActionTaskId === task.id} onAction={handleTaskWorkflowAction} onReview={openTaskReview} />
                         </article>
                       ))}
                     </div>
@@ -1560,7 +1488,7 @@ export default function DashboardPage() {
                           >
                             <MessageSquare size={13} /> Discuss
                           </button>
-                          {task.status !== "COMPLETED" && <button className="tf-complete-button" onClick={() => void handleCompleteTask(task.id)} disabled={completingTaskId === task.id}>{completingTaskId === task.id ? "Saving…" : <><Check size={13} /> Complete</>}</button>}
+                          <TaskWorkflowActions taskId={task.id} task={task} busy={workflowActionTaskId === task.id} onAction={handleTaskWorkflowAction} onReview={openTaskReview} />
                         </article>
                       ))}
                     </div>
@@ -1795,6 +1723,18 @@ export default function DashboardPage() {
             <div className="tf-modal-actions"><button type="button" className="tf-secondary-button" onClick={closeCreateModal} disabled={creatingProject}>Cancel</button><button type="submit" className="tf-primary-button" disabled={creatingProject}>{creatingProject ? "Creating…" : <><Plus size={15} /> Create project</>}</button></div>
           </form>
         </div>
+      )}
+
+      {reviewTask && (
+        <TaskReviewDialog
+          taskTitle={reviewTask.title}
+          projectName={reviewTask.projectName}
+          saving={workflowActionTaskId === reviewTask.id}
+          error={reviewDialogError}
+          onClose={() => { if (workflowActionTaskId !== reviewTask.id) { setReviewTask(null); setReviewDialogError(""); } }}
+          onApprove={() => void handleTaskWorkflowAction(reviewTask.id, "APPROVE")}
+          onRequestChanges={(feedback) => void handleTaskWorkflowAction(reviewTask.id, "REQUEST_CHANGES", feedback)}
+        />
       )}
 
       {discussionTask && user && (

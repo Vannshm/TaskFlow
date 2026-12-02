@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
-import { createTask, getProjectTasks, getTasks, getTaskById, updateTask, deleteTask, TaskServiceError } from "./task.service";
-import type { UpdateTaskInput } from "./task.service";
+import { createTask, getProjectTasks, getAllProjectTasks, getTasks, getTaskById, updateTask, updateTaskWorkflow, deleteTask, TaskServiceError } from "./task.service";
+import type { TaskWorkflowAction, UpdateTaskInput } from "./task.service";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -140,6 +140,31 @@ export const GetProjectTasks: RequestHandler = async (req,res,next) => {
   }
 }
 
+export const GetAllProjectTasks: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
+
+    const tasks = await getAllProjectTasks(userId);
+    return res.status(200).json({
+      success: true,
+      message: "Project tasks fetched successfully",
+      data: tasks,
+    });
+  } catch (error) {
+    if (error instanceof TaskServiceError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+        code: error.code,
+      });
+    }
+    next(error);
+  }
+};
+
 export const GetTasks: RequestHandler = async (req,res,next) => {
   try{
 
@@ -246,7 +271,6 @@ export const UpdateTask: RequestHandler = async (req, res, next) => {
     const {
       title,
       description,
-      status,
       priority,
       dueDate,
       assignedToId,
@@ -258,7 +282,6 @@ export const UpdateTask: RequestHandler = async (req, res, next) => {
     const allowedFields = [
       "title",
       "description",
-      "status",
       "priority",
       "dueDate",
       "assignedToId",
@@ -296,24 +319,6 @@ export const UpdateTask: RequestHandler = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: "Invalid description",
-      });
-    }
-
-    // 8. Validate task status.
-    const validStatuses = [
-      "TODO",
-      "IN_PROGRESS",
-      "IN_REVIEW",
-      "COMPLETED",
-    ];
-
-    if (
-      status !== undefined &&
-      (typeof status !== "string" || !validStatuses.includes(status))
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid task status",
       });
     }
 
@@ -398,7 +403,6 @@ export const UpdateTask: RequestHandler = async (req, res, next) => {
 const updateData: UpdateTaskInput = {
   ...(title !== undefined && { title: title.trim() }),
   ...(description !== undefined && { description }),
-  ...(status !== undefined && { status }),
   ...(priority !== undefined && { priority }),
 
   ...(dueDate !== undefined && {
@@ -409,9 +413,6 @@ const updateData: UpdateTaskInput = {
   ...(featureId !== undefined && { featureId }),
   ...(teamId !== undefined && { teamId }),
 };
-
-    // Debug log: check whether data reaches the service.
-    console.log("UPDATE DATA:", updateData);
 
     // 13. Call service to perform permission checks and update the task.
     const update = await updateTask(userId, taskId, updateData);
@@ -432,6 +433,55 @@ const updateData: UpdateTaskInput = {
       });
     }
     next(err);
+  }
+};
+
+export const UpdateTaskWorkflow: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
+
+    const { taskId } = req.params;
+    if (typeof taskId !== "string" || !taskId.trim()) {
+      return res.status(400).json({ success: false, message: "Invalid Task ID" });
+    }
+
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ success: false, message: "Invalid request body" });
+    }
+
+    const { action, feedback } = req.body;
+    const validActions = ["START", "SUBMIT_FOR_REVIEW", "APPROVE", "REQUEST_CHANGES"];
+    if (typeof action !== "string" || !validActions.includes(action)) {
+      return res.status(400).json({ success: false, message: "Invalid task workflow action" });
+    }
+    if (feedback !== undefined && typeof feedback !== "string") {
+      return res.status(400).json({ success: false, message: "Review feedback must be text" });
+    }
+    if (action === "REQUEST_CHANGES" && !feedback?.trim()) {
+      return res.status(400).json({ success: false, message: "A reason is required when requesting changes" });
+    }
+    if (typeof feedback === "string" && feedback.trim().length > 2000) {
+      return res.status(400).json({ success: false, message: "Review feedback cannot exceed 2000 characters" });
+    }
+
+    const updated = await updateTaskWorkflow(userId, taskId, action as TaskWorkflowAction, feedback);
+    return res.status(200).json({
+      success: true,
+      message: "Task workflow updated successfully",
+      data: updated,
+    });
+  } catch (error) {
+    if (error instanceof TaskServiceError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+        code: error.code,
+      });
+    }
+    next(error);
   }
 };
 

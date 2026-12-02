@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
   ArrowLeft,
@@ -29,6 +29,7 @@ import {
 } from "../projects/Projects";
 import { formatDate, statusLabel } from "../projects/projectUtils";
 import "../projects/Projects.css";
+import TaskWorkflowActions, { type TaskWorkflowAction } from "../../components/TaskWorkflowActions";
 
 interface ProjectWorkspaceActivity {
   id: string;
@@ -72,6 +73,9 @@ interface ProjectDetailsPageProps {
   onOpenInvitations: () => void;
   onInviteMember: () => void;
   onOpenTaskDiscussion: (task: ProjectTask) => void;
+  onTaskWorkflowAction: (taskId: string, action: TaskWorkflowAction) => Promise<void>;
+  onReviewTask: (taskId: string, title: string, projectName: string) => void;
+  workflowActionTaskId: string | null;
   onCreateFeature: (payload: { name: string; description: string; teamId: string | null }) => Promise<void>;
   onUpdateFeature: (featureId: string, payload: { name?: string; description?: string; teamId?: string | null }) => Promise<void>;
   onDeleteFeature: (featureId: string) => Promise<void>;
@@ -112,6 +116,9 @@ export default function ProjectDetailsPage({
   onOpenInvitations,
   onInviteMember,
   onOpenTaskDiscussion,
+  onTaskWorkflowAction,
+  onReviewTask,
+  workflowActionTaskId,
   onCreateFeature,
   onUpdateFeature,
   onDeleteFeature,
@@ -127,6 +134,7 @@ export default function ProjectDetailsPage({
 }: ProjectDetailsPageProps) {
   const [activeTab, setActiveTab] = useState<DetailsTab>("overview");
   const [taskStatusFilter, setTaskStatusFilter] = useState<TaskStatusFilter>("ALL");
+  const [taskTeamFilter, setTaskTeamFilter] = useState("ALL");
   const [showFeatureForm, setShowFeatureForm] = useState(false);
   const [editingFeature, setEditingFeature] = useState<ProjectFeature | null>(null);
   const [featureName, setFeatureName] = useState("");
@@ -331,9 +339,20 @@ export default function ProjectDetailsPage({
   const inReview = tasks.filter((task) => task.status === "IN_REVIEW").length;
   const progress = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
   const membership = project.members.find((member) => member.user.id === currentUserId);
-  const visibleTasks = taskStatusFilter === "ALL"
-    ? tasks
-    : tasks.filter((task) => task.status === taskStatusFilter);
+  const tasksByTeam = useMemo(() => {
+    const grouped = new Map<string, ProjectTask[]>();
+    tasks.forEach((task) => {
+      if (!task.teamId) return;
+      const current = grouped.get(task.teamId) ?? [];
+      current.push(task);
+      grouped.set(task.teamId, current);
+    });
+    return grouped;
+  }, [tasks]);
+  const visibleTasks = useMemo(() => tasks.filter((task) =>
+    (taskStatusFilter === "ALL" || task.status === taskStatusFilter) &&
+    (taskTeamFilter === "ALL" || task.teamId === taskTeamFilter),
+  ), [tasks, taskStatusFilter, taskTeamFilter]);
   const projectAdmins = project.members.filter((member) => member.role === "ADMIN");
   const memberTeams = teams.filter((team) =>
     team.members.some((member) => member.userId === currentUserId),
@@ -421,14 +440,10 @@ export default function ProjectDetailsPage({
           <span className={`tf-status-pill task-${task.status.toLowerCase()}`}>{statusLabel(task.status)}</span>
           <span className={`tf-project-work-priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
           <small className="tf-project-work-due">{task.dueDate ? formatDate(task.dueDate) : "No due date"}</small>
-          <button
-            className="tf-task-discuss-button"
-            type="button"
-            onClick={() => onOpenTaskDiscussion(task)}
-            aria-label={`Open discussion for ${task.title}`}
-          >
+          <button className="tf-task-discuss-button" type="button" onClick={() => onOpenTaskDiscussion(task)} aria-label={`Open discussion for ${task.title}`}>
             <MessageSquare size={13} /> Discuss
           </button>
+          <TaskWorkflowActions taskId={task.id} task={task} busy={workflowActionTaskId === task.id} onAction={onTaskWorkflowAction} onReview={onReviewTask} />
         </article>
       ))}
     </div>
@@ -643,11 +658,11 @@ export default function ProjectDetailsPage({
           ) : (
             <div className="tf-project-team-list">
               {teams.map((team) => {
-                const teamTasks = tasks.filter((task) => task.teamId === team.id);
+                const teamTasks = tasksByTeam.get(team.id) ?? [];
                 const completedTeamTasks = teamTasks.filter((task) => task.status === "COMPLETED").length;
                 const teamFeatures = features.filter((feature) =>
                   feature.teamId === team.id ||
-                  tasks.some((task) => task.teamId === team.id && task.featureId === feature.id),
+                  teamTasks.some((task) => task.featureId === feature.id),
                 );
                 const canCreateForTeam = canCreateTask && (
                   canManageFeatures || team.members.some((member) => member.userId === currentUserId)
@@ -742,15 +757,10 @@ export default function ProjectDetailsPage({
                           <strong>Team workspace</strong>
                           <small>{completedTeamTasks} of {teamTasks.length} tasks completed</small>
                         </div>
-                        {canCreateForTeam && project.status === "ACTIVE" && (
-                          <button
-                            type="button"
-                            className="tf-secondary-button tf-small-button"
-                            onClick={() => onCreateTeamTask(team.id)}
-                          >
-                            <Plus size={12} /> Add task
-                          </button>
-                        )}
+                        <div className="tf-project-team-work-actions">
+                          {teamTasks.length > 0 && <button type="button" className="tf-panel-link tf-project-team-view-tasks" onClick={() => { setTaskTeamFilter(team.id); setTaskStatusFilter("ALL"); setActiveTab("tasks"); }}>View team tasks <ArrowRight size={12} /></button>}
+                          {canCreateForTeam && project.status === "ACTIVE" && <button type="button" className="tf-secondary-button tf-small-button" onClick={() => onCreateTeamTask(team.id)}><Plus size={12} /> Add task</button>}
+                        </div>
                       </div>
                       <div className="tf-project-progress-track">
                         <span style={{ width: teamTasks.length ? ((completedTeamTasks / teamTasks.length) * 100) + "%" : "0%" }} />
@@ -878,6 +888,12 @@ export default function ProjectDetailsPage({
             <div><h2>Project tasks</h2><p>Every task shared with members of {project.name}</p></div>
           </div>
           <div className="tf-project-task-filters">
+            <label className="tf-project-task-filter"><span>Team</span>
+              <select value={taskTeamFilter} onChange={(event) => setTaskTeamFilter(event.target.value)}>
+                <option value="ALL">All teams</option>
+                {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+              </select>
+            </label>
             {(["ALL", "TODO", "IN_PROGRESS", "IN_REVIEW", "COMPLETED"] as const).map((status) => (
               <button key={status} type="button" className={taskStatusFilter === status ? "active" : ""} onClick={() => setTaskStatusFilter(status)}>
                 {status === "ALL" ? "All" : statusLabel(status)}

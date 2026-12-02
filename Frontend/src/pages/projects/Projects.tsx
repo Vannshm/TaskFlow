@@ -75,7 +75,12 @@ export interface ProjectTask {
   featureId: string | null;
   feature: { id: string; name: string } | null;
   teamId: string | null;
-  team: { id: string; name: string } | null;
+  team: { id: string; name: string; leadUserId: string | null } | null;
+  reviewFeedback: string | null;
+  submittedForReviewAt: string | null;
+  reviewedAt: string | null;
+  reviewedBy: Pick<User, "id" | "name" | "avatarUrl"> | null;
+  workflowPermissions: { canStart: boolean; canSubmitForReview: boolean; canReview: boolean };
   assignedTo: User | null;
   createdBy?: User;
   project: { id: string; name: string; status: string };

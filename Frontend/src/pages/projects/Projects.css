@@ -323,3 +323,21 @@
 .tf-project-team-task-list > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .tf-project-team-task-list > div span { overflow: hidden; color: #687588; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .tf-project-team-task-list > div small, .tf-project-team-task-list > small { flex: 0 0 auto; color: #9ba6b3; font-size: 7px; }
+
+
+/* Task delivery workflow */
+.tf-task-workflow-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.tf-workflow-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;border:1px solid var(--tf-border,#dbe2ea);border-radius:8px;padding:5px 9px;background:var(--tf-surface,#fff);color:var(--tf-text,#243044);font:inherit;font-size:11px;font-weight:650;white-space:nowrap;cursor:pointer}
+.tf-workflow-button.start{border-color:#bfdbfe;color:#1d4ed8;background:#eff6ff}
+.tf-workflow-button.submit{border-color:#c4b5fd;color:#6d28d9;background:#f5f3ff}
+.tf-workflow-button.review{border-color:#a7f3d0;color:#047857;background:#ecfdf5}
+.tf-workflow-button:disabled{opacity:.55;cursor:wait}
+.tf-task-review-feedback{flex-basis:100%;color:#9a3412;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.tf-project-team-work-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.tf-project-team-view-tasks{font-size:11px}
+.tf-task-review-modal{max-width:520px}
+.tf-review-task-title{margin:3px 0 8px;color:var(--tf-text,#243044);font-size:15px;font-weight:700}
+.tf-review-help{margin:0 0 16px;color:var(--tf-muted,#64748b);font-size:12px;line-height:1.55}
+.tf-task-review-modal label span{color:var(--tf-muted,#64748b);font-size:11px;font-weight:450}
+.tf-review-character-count{margin-top:5px;color:var(--tf-muted,#64748b);font-size:10px;text-align:right}
+@media(max-width:760px){.tf-task-workflow-actions{grid-column:1/-1}.tf-project-team-work-actions{align-items:flex-start}}

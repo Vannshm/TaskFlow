@@ -33,7 +33,6 @@ type CreateTaskInput = {
 export type UpdateTaskInput = {
   title?: string;
   description?: string | null;
-  status?: TaskStatus;
   priority?: TaskPriority;
   dueDate?: Date | null;
   assignedToId?: string | null;
@@ -284,20 +283,98 @@ export const createTask = async (
   return task;
 };
 
-export const getProjectTasks = async (userId: string, projectId: string) => {
-  const currectMember = await prisma.projectMember.findUnique({
-    where: {
-      projectId_userId: {
-        projectId,
-        userId,
-      },
-    },
+const taskListSelect = (userId: string) => ({
+  id: true,
+  title: true,
+  description: true,
+  status: true,
+  priority: true,
+  dueDate: true,
+  position: true,
+  featureId: true,
+  feature: { select: { id: true, name: true } },
+  teamId: true,
+  team: {
     select: {
       id: true,
+      name: true,
+      leadUserId: true,
+      members: {
+        where: { userId },
+        select: { userId: true },
+      },
     },
+  },
+  reviewFeedback: true,
+  submittedForReviewAt: true,
+  reviewedAt: true,
+  reviewedBy: {
+    select: { id: true, name: true, avatarUrl: true },
+  },
+  createdAt: true,
+  updatedAt: true,
+  createdById: true,
+  assignedToId: true,
+  project: {
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      members: {
+        where: { userId },
+        select: { role: true },
+      },
+    },
+  },
+  createdBy: {
+    select: { id: true, name: true, email: true, avatarUrl: true },
+  },
+  assignedTo: {
+    select: { id: true, name: true, email: true, avatarUrl: true },
+  },
+});
+
+const addTaskWorkflowPermissions = <T extends {
+  id: string;
+  status: TaskStatus;
+  createdById: string;
+  assignedToId: string | null;
+  assignedTo: { id: string } | null;
+  project: { id: string; name: string; status: ProjectStatus; members: { role: string }[] };
+  team: { id: string; name: string; leadUserId: string | null; members: { userId: string }[] } | null;
+}>(task: T, userId: string) => {
+  const membershipRole = task.project.members[0]?.role;
+  const isProjectManager = membershipRole === "OWNER" || membershipRole === "ADMIN";
+  const isAssignee = task.assignedToId === userId;
+  const isCreator = task.createdById === userId;
+  const isTeamMember = Boolean(task.team?.members.length);
+
+  const canStart = task.status === TaskStatus.TODO && (
+    isAssignee ||
+    (!task.assignedToId && (isTeamMember || isProjectManager || isCreator))
+  );
+  const canSubmitForReview = task.status === TaskStatus.IN_PROGRESS && isAssignee;
+  const canReview = task.status === TaskStatus.IN_REVIEW && (
+    isProjectManager ||
+    (!isAssignee && (isCreator || isTeamMember || task.team?.leadUserId === userId))
+  );
+
+  const { createdById: _createdById, assignedToId: _assignedToId, project, team, ...publicTask } = task;
+  return {
+    ...publicTask,
+    project: { id: project.id, name: project.name, status: project.status },
+    team: team ? { id: team.id, name: team.name, leadUserId: team.leadUserId } : null,
+    workflowPermissions: { canStart, canSubmitForReview, canReview },
+  };
+};
+
+export const getProjectTasks = async (userId: string, projectId: string) => {
+  const membership = await prisma.projectMember.findUnique({
+    where: { projectId_userId: { projectId, userId } },
+    select: { id: true },
   });
 
-  if (!currectMember) {
+  if (!membership) {
     throw new TaskServiceError(
       "Project not found or you are not a member of this project",
       404,
@@ -306,178 +383,52 @@ export const getProjectTasks = async (userId: string, projectId: string) => {
   }
 
   const tasks = await prisma.task.findMany({
-    where: {
-      projectId,
-    },
-    orderBy: [
-      {
-        position: "asc",
-      },
-      {
-        createdAt: "asc",
-      },
-    ],
-    select: {
-      id: true,
-      title: true,
-      description: true,
-      status: true,
-      priority: true,
-      dueDate: true,
-      position: true,
-      featureId: true,
-      feature: {
-        select: { id: true, name: true },
-      },
-      teamId: true,
-      team: { select: { id: true, name: true, leadUserId: true } },
-      createdAt: true,
-      updatedAt: true,
-      createdBy: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          avatarUrl: true,
-        },
-      },
-      assignedTo: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          avatarUrl: true,
-        },
-      },
-    },
+    where: { projectId },
+    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+    select: taskListSelect(userId),
   });
 
-  return tasks;
+  return tasks.map((task) => addTaskWorkflowPermissions(task, userId));
+};
+
+// One request returns every task visible to this user across all their projects.
+// This replaces the dashboard's previous N+1 request fan-out (one call per project).
+export const getAllProjectTasks = async (userId: string) => {
+  const tasks = await prisma.task.findMany({
+    where: { project: { members: { some: { userId } } } },
+    orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+    select: taskListSelect(userId),
+  });
+
+  return tasks.map((task) => addTaskWorkflowPermissions(task, userId));
 };
 
 export const getTasks = async (userId: string) => {
-  const task = await prisma.task.findMany({
+  const tasks = await prisma.task.findMany({
     where: {
       assignedToId: userId,
-      project: {
-        members: {
-          some: {
-            userId,
-          },
-        },
-      },
+      project: { members: { some: { userId } } },
     },
     orderBy: [
-      {
-        dueDate: {
-          sort: "asc",
-          nulls: "last",
-        },
-      },
-      {
-        createdAt: "desc",
-      },
+      { dueDate: { sort: "asc", nulls: "last" } },
+      { createdAt: "desc" },
     ],
-    select: {
-      id: true,
-      title: true,
-      description: true,
-      status: true,
-      priority: true,
-      dueDate: true,
-      position: true,
-      featureId: true,
-      feature: {
-        select: { id: true, name: true },
-      },
-      teamId: true,
-      team: { select: { id: true, name: true, leadUserId: true } },
-      createdAt: true,
-      updatedAt: true,
-      project: {
-        select: {
-          id: true,
-          name: true,
-          status: true,
-        },
-      },
-      createdBy: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          avatarUrl: true,
-        },
-      },
-      assignedTo: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          avatarUrl: true,
-        },
-      },
-    },
+    select: taskListSelect(userId),
   });
 
-  return task;
+  return tasks.map((task) => addTaskWorkflowPermissions(task, userId));
 };
 
 export const getTaskById = async (userId: string, taskId: string) => {
   const task = await prisma.task.findFirst({
     where: {
       id: taskId,
-      project: {
-        members: {
-          some: {
-            userId,
-          },
-        },
-      },
+      project: { members: { some: { userId } } },
     },
-    select: {
-      id: true,
-      title: true,
-      description: true,
-      status: true,
-      priority: true,
-      dueDate: true,
-      position: true,
-      featureId: true,
-      feature: {
-        select: { id: true, name: true },
-      },
-      teamId: true,
-      team: { select: { id: true, name: true, leadUserId: true } },
-      createdAt: true,
-      updatedAt: true,
-      project: {
-        select: {
-          id: true,
-          name: true,
-          status: true,
-        },
-      },
-      createdBy: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          avatarUrl: true,
-        },
-      },
-      assignedTo: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          avatarUrl: true,
-        },
-      },
-    },
+    select: taskListSelect(userId),
   });
 
-  return task;
+  return task ? addTaskWorkflowPermissions(task, userId) : null;
 };
 
 export const updateTask = async (
@@ -548,26 +499,17 @@ export const updateTask = async (
     const isOwnerOrAdmin =
       membership.role === "OWNER" || membership.role === "ADMIN";
 
-    const isAssignee = task.assignedToId === userId;
 
     // Creator, project owner and admin have full update access.
     const canFullyUpdate = isCreator || isOwnerOrAdmin || task.team?.leadUserId === userId;
 
-    // 3. If the user doesn't have full access,
-    // check whether they are allowed to complete the task.
+    // Task status transitions are handled only by the dedicated workflow endpoint.
     if (!canFullyUpdate) {
-      const inputFields = Object.keys(input);
-
-      const canCompleteTask =
-        isAssignee && inputFields.length === 1 && input.status === "COMPLETED";
-
-      if (!canCompleteTask) {
-        throw new TaskServiceError(
-          "You don't have permission to update this task",
-          403,
-          "TASK_UPDATE_FORBIDDEN",
-        );
-      }
+      throw new TaskServiceError(
+        "Only the task creator, project owners/admins, or the team lead can edit task details",
+        403,
+        "TASK_UPDATE_FORBIDDEN",
+      );
     }
 
     // Validate the task's resulting Feature and Team before changing assignments.
@@ -593,8 +535,6 @@ export const updateTask = async (
         ? input.teamId?.trim() || null
         : task.teamId ?? (input.featureId !== undefined ? nextFeatureTeamId : null);
 
-    // A normal assignee is still allowed to complete their own task, including
-    // older tasks that predate Features and team assignments.
     if (canFullyUpdate) {
       if (nextTeamId) {
         const team = await tx.projectTeam.findFirst({
@@ -682,10 +622,6 @@ export const updateTask = async (
       data.description = input.description;
     }
 
-    if (input.status !== undefined) {
-      data.status = input.status;
-    }
-
     if (input.priority !== undefined) {
       data.priority = input.priority;
     }
@@ -751,32 +687,15 @@ export const updateTask = async (
 
     // Record the activity in the same transaction as the task update.
     // This keeps completion history consistent with the task's persisted status.
-    const completionTransition =
-      task.status !== TaskStatus.COMPLETED &&
-      updatedTask.status === TaskStatus.COMPLETED;
-    const reopeningTransition =
-      task.status === TaskStatus.COMPLETED &&
-      updatedTask.status !== TaskStatus.COMPLETED;
-    const statusTransition =
-      input.status !== undefined && input.status !== task.status;
-
     const featureTransition =
-      input.featureId !== undefined &&
-      input.featureId !== task.featureId;
+      input.featureId !== undefined && input.featureId !== task.featureId;
     const teamTransition =
-      input.teamId !== undefined &&
-      input.teamId !== task.teamId;
-    const action = completionTransition
-      ? "TASK_COMPLETED"
-      : reopeningTransition
-        ? "TASK_REOPENED"
-        : featureTransition
-          ? "TASK_FEATURE_CHANGED"
-          : teamTransition
-            ? "TASK_TEAM_CHANGED"
-            : statusTransition
-              ? "TASK_STATUS_CHANGED"
-              : "TASK_UPDATED";
+      input.teamId !== undefined && input.teamId !== task.teamId;
+    const action = featureTransition
+      ? "TASK_FEATURE_CHANGED"
+      : teamTransition
+        ? "TASK_TEAM_CHANGED"
+        : "TASK_UPDATED";
 
     await tx.activityLog.create({
       data: {
@@ -798,8 +717,6 @@ export const updateTask = async (
           teamName: updatedTask.team?.name ?? null,
           previousTeamId: task.teamId,
           previousTeamName: task.team?.name ?? null,
-          previousStatus: task.status,
-          status: updatedTask.status,
           changedFields: Object.keys(input),
         },
       },
@@ -810,6 +727,176 @@ export const updateTask = async (
     maxWait:10000,
     timeout:20000
   });
+};
+
+export type TaskWorkflowAction =
+  | "START"
+  | "SUBMIT_FOR_REVIEW"
+  | "APPROVE"
+  | "REQUEST_CHANGES";
+
+export const updateTaskWorkflow = async (
+  userId: string,
+  taskId: string,
+  action: TaskWorkflowAction,
+  feedback?: string,
+) => {
+  return prisma.$transaction(async (tx) => {
+    const task = await tx.task.findFirst({
+      where: {
+        id: taskId,
+        project: { members: { some: { userId } } },
+      },
+      select: {
+        id: true,
+        projectId: true,
+        title: true,
+        status: true,
+        createdById: true,
+        assignedToId: true,
+        team: {
+          select: {
+            leadUserId: true,
+            members: {
+              where: { userId },
+              select: { userId: true },
+            },
+          },
+        },
+        project: {
+          select: {
+            members: {
+              where: { userId },
+              select: { role: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!task) {
+      throw new TaskServiceError(
+        "Task not found or you don't have access to it",
+        404,
+        "TASK_NOT_FOUND",
+      );
+    }
+
+    const role = task.project.members[0]?.role;
+    const isProjectManager = role === "OWNER" || role === "ADMIN";
+    const isTaskCreator = task.createdById === userId;
+    const isAssignee = task.assignedToId === userId;
+    const isTeamMember = Boolean(task.team?.members.length);
+    const data: Prisma.TaskUncheckedUpdateInput = {};
+    let activityAction = "";
+    let nextStatus = task.status;
+    const now = new Date();
+
+    if (action === "START") {
+      if (task.status !== TaskStatus.TODO) {
+        throw new TaskServiceError("Only a To do task can be started", 409, "INVALID_TASK_TRANSITION");
+      }
+      if (task.assignedToId && !isAssignee) {
+        throw new TaskServiceError("This task is assigned to another teammate", 403, "TASK_NOT_ASSIGNED_TO_USER");
+      }
+      if (!task.assignedToId && !isTeamMember && !isProjectManager && !isTaskCreator) {
+        throw new TaskServiceError("Join this task's team before accepting the work", 403, "TASK_TEAM_ACCESS_DENIED");
+      }
+      data.status = TaskStatus.IN_PROGRESS;
+      if (!task.assignedToId) data.assignedToId = userId;
+      nextStatus = TaskStatus.IN_PROGRESS;
+      activityAction = "TASK_STARTED";
+    } else if (action === "SUBMIT_FOR_REVIEW") {
+      if (task.status !== TaskStatus.IN_PROGRESS) {
+        throw new TaskServiceError("Only an In progress task can be submitted for review", 409, "INVALID_TASK_TRANSITION");
+      }
+      if (!isAssignee) {
+        throw new TaskServiceError("Only the task assignee can submit this work for review", 403, "TASK_SUBMISSION_FORBIDDEN");
+      }
+      data.status = TaskStatus.IN_REVIEW;
+      data.submittedForReviewAt = now;
+      data.reviewedAt = null;
+      data.reviewedById = null;
+      data.reviewFeedback = null;
+      nextStatus = TaskStatus.IN_REVIEW;
+      activityAction = "TASK_SUBMITTED_FOR_REVIEW";
+    } else {
+      if (task.status !== TaskStatus.IN_REVIEW) {
+        throw new TaskServiceError("Only an In review task can be reviewed", 409, "INVALID_TASK_TRANSITION");
+      }
+
+      const canReview =
+        isProjectManager ||
+        (!isAssignee && (isTaskCreator || isTeamMember || task.team?.leadUserId === userId));
+      if (!canReview) {
+        throw new TaskServiceError(
+          "Only the project owner/admin, task creator, or team lead can review this submission",
+          403,
+          "TASK_REVIEW_FORBIDDEN",
+        );
+      }
+
+      data.reviewedAt = now;
+      data.reviewedById = userId;
+
+      if (action === "APPROVE") {
+        data.status = TaskStatus.COMPLETED;
+        data.reviewFeedback = null;
+        nextStatus = TaskStatus.COMPLETED;
+        // Project Journey and existing completion history use TASK_COMPLETED.
+        activityAction = "TASK_COMPLETED";
+      } else {
+        const normalizedFeedback = feedback?.trim() ?? "";
+        if (!normalizedFeedback) {
+          throw new TaskServiceError("Add a reason so the assignee knows what needs to change", 400, "REVIEW_FEEDBACK_REQUIRED");
+        }
+        if (normalizedFeedback.length > 2000) {
+          throw new TaskServiceError("Review feedback cannot exceed 2000 characters", 400, "REVIEW_FEEDBACK_TOO_LONG");
+        }
+        data.status = TaskStatus.TODO;
+        data.reviewFeedback = normalizedFeedback;
+        nextStatus = TaskStatus.TODO;
+        activityAction = "TASK_CHANGES_REQUESTED";
+      }
+    }
+
+    const updated = await tx.task.update({
+      where: { id: taskId },
+      data,
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        reviewFeedback: true,
+        submittedForReviewAt: true,
+        reviewedAt: true,
+        reviewedBy: {
+          select: { id: true, name: true, avatarUrl: true },
+        },
+        assignedTo: {
+          select: { id: true, name: true, avatarUrl: true },
+        },
+      },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        projectId: task.projectId,
+        actorId: userId,
+        action: activityAction,
+        entityType: "TASK",
+        entityId: task.id,
+        metadata: {
+          taskTitle: task.title,
+          previousStatus: task.status,
+          status: nextStatus,
+          ...(action === "REQUEST_CHANGES" ? { reviewFeedback: feedback?.trim() ?? "" } : {}),
+        },
+      },
+    });
+
+    return updated;
+  }, { maxWait: 10000, timeout: 20000 });
 };
 
 export const deleteTask = async (userId: string, taskId: string) => {

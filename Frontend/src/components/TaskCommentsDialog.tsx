@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { Avatar, type User } from "../pages/projects/Projects";
+import { apiRequest } from "../lib/apiClient";
 import "./TaskCommentsDialog.css";
 
 type CommentAuthor = Pick<User, "id" | "name" | "email" | "avatarUrl">;
@@ -25,42 +26,6 @@ interface TaskComment {
   updatedAt: string;
   author: CommentAuthor;
   replies?: TaskComment[];
-}
-
-interface ApiResponse<T> {
-  success: boolean;
-  message?: string;
-  data: T;
-}
-
-interface TaskCommentsDialogProps {
-  taskId: string;
-  taskTitle: string;
-  projectName: string;
-  currentUserId: string;
-  currentUser: User;
-  onClose: () => void;
-}
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
-const MAX_COMMENT_LENGTH = 5000;
-
-async function commentRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    credentials: "include",
-    headers: {
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...options.headers,
-    },
-  });
-
-  const result = (await response.json().catch(() => null)) as ApiResponse<T> | null;
-  if (!response.ok || !result?.success) {
-    throw new Error(result?.message || `Request failed (${response.status})`);
-  }
-  return result.data;
 }
 
 function formatCommentDate(value: string) {
@@ -102,7 +67,7 @@ export default function TaskCommentsDialog({
   const commentsPath = `/comments/tasks/${encodeURIComponent(taskId)}/comments`;
 
   const loadComments = async () => {
-    const result = await commentRequest<TaskComment[]>(commentsPath);
+    const result = await apiRequest<TaskComment[]>(commentsPath);
     setComments(result);
   };
 
@@ -110,7 +75,7 @@ export default function TaskCommentsDialog({
     let active = true;
     const load = async () => {
       try {
-        const result = await commentRequest<TaskComment[]>(
+        const result = await apiRequest<TaskComment[]>(
           `/comments/tasks/${encodeURIComponent(taskId)}/comments`,
         );
         if (active) {
@@ -155,7 +120,7 @@ export default function TaskCommentsDialog({
     setSaving(true);
     setActionError("");
     try {
-      await commentRequest<TaskComment>(commentsPath, {
+      await apiRequest<TaskComment>(commentsPath, {
         method: "POST",
         body: JSON.stringify({ content: content.trim(), parentId }),
       });
@@ -190,7 +155,7 @@ export default function TaskCommentsDialog({
     setSaving(true);
     setActionError("");
     try {
-      await commentRequest<TaskComment>(
+      await apiRequest<TaskComment>(
         `/comments/tasks/${encodeURIComponent(taskId)}/comments/${encodeURIComponent(commentId)}`,
         {
           method: "PATCH",
@@ -214,7 +179,7 @@ export default function TaskCommentsDialog({
     setSaving(true);
     setActionError("");
     try {
-      await commentRequest<{ id: string }>(
+      await apiRequest<{ id: string }>(
         `/comments/tasks/${encodeURIComponent(taskId)}/comments/${encodeURIComponent(item.id)}`,
         { method: "DELETE" },
       );
