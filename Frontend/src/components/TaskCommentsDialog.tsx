@@ -221,7 +221,9 @@ export default function TaskCommentsDialog({
           parentId,
           mentionUserIds: mentionUserIds.filter((id) => {
             const mentionedUser = mentionableUsers.find((member) => member.id === id);
-            return mentionedUser ? content.includes(mentionToken(mentionedUser.name)) : false;
+            return mentionedUser
+              ? containsMentionToken(content, mentionToken(mentionedUser.name, mentionedUser.id))
+              : false;
           }),
         }),
       });
