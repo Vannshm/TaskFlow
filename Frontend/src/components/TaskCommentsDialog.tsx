@@ -15,6 +15,12 @@ import "./TaskCommentsDialog.css";
 
 type CommentAuthor = Pick<User, "id" | "name" | "email" | "avatarUrl">;
 
+interface MentionableUser {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
 interface TaskComment {
   id: string;
   taskId: string;
@@ -25,6 +31,7 @@ interface TaskComment {
   createdAt: string;
   updatedAt: string;
   author: CommentAuthor;
+  mentions?: { user: MentionableUser }[];
   replies?: TaskComment[];
 }
 
@@ -51,6 +58,24 @@ function formatCommentDate(value: string) {
   });
 }
 
+function mentionToken(name: string) {
+  return "@" + name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function renderCommentContent(content: string, mentions: TaskComment["mentions"]) {
+  const mentionByToken = new Map(
+    (mentions ?? []).map(({ user }) => [mentionToken(user.name).toLowerCase(), user]),
+  );
+  return content.split(/(@[a-z0-9][a-z0-9-]*)/gi).map((part, index) => {
+    const mentionedUser = mentionByToken.get(part.toLowerCase());
+    return (
+      <span key={index} className={mentionedUser ? "tf-comment-mention" : undefined}>
+        {mentionedUser ? "@" + mentionedUser.name : part}
+      </span>
+    );
+  });
+}
+
 function isEdited(comment: TaskComment) {
   return !comment.isDeleted &&
     new Date(comment.updatedAt).getTime() - new Date(comment.createdAt).getTime() > 1000;
@@ -74,6 +99,9 @@ export default function TaskCommentsDialog({
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [mentionableUsers, setMentionableUsers] = useState<MentionableUser[]>([]);
+  const [draftMentionIds, setDraftMentionIds] = useState<string[]>([]);
+  const [replyMentionIds, setReplyMentionIds] = useState<string[]>([]);
 
   const commentsPath = `/comments/tasks/${encodeURIComponent(taskId)}/comments`;
 
@@ -109,6 +137,21 @@ export default function TaskCommentsDialog({
   }, [taskId]);
 
   useEffect(() => {
+    let active = true;
+    void apiRequest<MentionableUser[]>(
+      `/comments/tasks/${encodeURIComponent(taskId)}/comments/mentionable-users`,
+    ).then((users) => {
+      if (active) setMentionableUsers(users);
+    }).catch(() => {
+      // Commenting remains available if mention suggestions cannot be loaded.
+      if (active) setMentionableUsers([]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [taskId]);
+
+  useEffect(() => {
     const handleEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape" && !saving) onClose();
     };
@@ -126,20 +169,64 @@ export default function TaskCommentsDialog({
     setActionError("");
   };
 
-  const postComment = async (content: string, parentId: string | null) => {
+  const addMention = (target: "root" | "reply", userId: string) => {
+    const mentionedUser = mentionableUsers.find((candidate) => candidate.id === userId);
+    if (!mentionedUser) return;
+    const token = mentionToken(mentionedUser.name);
+    if (target === "root") {
+      if (draftMentionIds.includes(userId)) return;
+      setDraft((current) => current + (current && !/\\s$/.test(current) ? " " : "") + token + " ");
+      setDraftMentionIds((current) => [...current, userId]);
+    } else {
+      if (replyMentionIds.includes(userId)) return;
+      setReplyDraft((current) => current + (current && !/\\s$/.test(current) ? " " : "") + token + " ");
+      setReplyMentionIds((current) => [...current, userId]);
+    }
+  };
+
+  const renderMentionPicker = (target: "root" | "reply") => mentionableUsers.length > 0 ? (
+    <label className="tf-comment-mention-picker">
+      <span>@ Mention a teammate</span>
+      <select
+        aria-label="Mention a teammate"
+        value=""
+        onChange={(event) => addMention(target, event.target.value)}
+      >
+        <option value="">Choose project member…</option>
+        {mentionableUsers.map((member) => (
+          <option key={member.id} value={member.id}>{member.name}</option>
+        ))}
+      </select>
+    </label>
+  ) : null;
+
+  const postComment = async (
+    content: string,
+    parentId: string | null,
+    mentionUserIds: string[],
+  ) => {
     if (!content.trim() || saving) return;
     setSaving(true);
     setActionError("");
     try {
       await apiRequest<TaskComment>(commentsPath, {
         method: "POST",
-        body: JSON.stringify({ content: content.trim(), parentId }),
+        body: JSON.stringify({
+          content: content.trim(),
+          parentId,
+          mentionUserIds: mentionUserIds.filter((id) => {
+            const mentionedUser = mentionableUsers.find((member) => member.id === id);
+            return mentionedUser ? content.includes(mentionToken(mentionedUser.name)) : false;
+          }),
+        }),
       });
       if (parentId) {
         setReplyDraft("");
+        setReplyMentionIds([]);
         setReplyToId(null);
       } else {
         setDraft("");
+        setDraftMentionIds([]);
       }
       await refreshAfterMutation();
     } catch (error) {
@@ -151,13 +238,13 @@ export default function TaskCommentsDialog({
 
   const handlePostRoot = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    await postComment(draft, null);
+    await postComment(draft, null, draftMentionIds);
   };
 
   const handlePostReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!replyToId) return;
-    await postComment(replyDraft, replyToId);
+    await postComment(replyDraft, replyToId, replyMentionIds);
   };
 
   const handleEdit = async (event: FormEvent<HTMLFormElement>, commentId: string) => {
@@ -238,6 +325,7 @@ export default function TaskCommentsDialog({
                     onClick={() => {
                       setReplyToId(replyToId === item.id ? null : item.id);
                       setReplyDraft("");
+                      setReplyMentionIds([]);
                       setActionError("");
                     }}
                     aria-label={`Reply to ${item.author.name}'s comment`}
@@ -298,7 +386,7 @@ export default function TaskCommentsDialog({
               </form>
             ) : (
               <p className={isDeleted ? "tf-comment-content is-deleted" : "tf-comment-content"}>
-                {isDeleted ? "This comment was deleted." : item.content}
+                {isDeleted ? "This comment was deleted." : renderCommentContent(item.content, item.mentions)}
               </p>
             )}
           </div>
@@ -316,12 +404,13 @@ export default function TaskCommentsDialog({
                 <textarea
                   value={replyDraft}
                   onChange={(event) => setReplyDraft(event.target.value)}
-                  onKeyDown={(event) => handleComposerShortcut(event, () => void postComment(replyDraft, item.id))}
+                  onKeyDown={(event) => handleComposerShortcut(event, () => void postComment(replyDraft, item.id, replyMentionIds))}
                   placeholder={`Reply to ${item.author.name}…`}
                   rows={2}
                   maxLength={MAX_COMMENT_LENGTH}
                   autoFocus
                 />
+                {renderMentionPicker("reply")}
                 <div className="tf-comment-form-footer">
                   <small>Ctrl/⌘ + Enter to send · {replyDraft.length}/{MAX_COMMENT_LENGTH}</small>
                   <button type="submit" className="tf-comment-submit" disabled={saving || !replyDraft.trim()}>
@@ -402,12 +491,13 @@ export default function TaskCommentsDialog({
               <textarea
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => handleComposerShortcut(event, () => void postComment(draft, null))}
+                onKeyDown={(event) => handleComposerShortcut(event, () => void postComment(draft, null, draftMentionIds))}
                 placeholder="Write a comment…"
                 rows={3}
                 maxLength={MAX_COMMENT_LENGTH}
                 disabled={loading || Boolean(loadError)}
               />
+              {renderMentionPicker("root")}
               <div className="tf-comment-form-footer">
                 <small>Be clear and constructive · Ctrl/⌘ + Enter to send · {draft.length}/{MAX_COMMENT_LENGTH}</small>
                 <button type="submit" className="tf-comment-submit" disabled={saving || loading || Boolean(loadError) || !draft.trim()}>
