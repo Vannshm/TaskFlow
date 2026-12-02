@@ -342,7 +342,6 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!projectId || view !== "project") {
-      setProjectFeatures([]);
       return;
     }
 
@@ -363,9 +362,6 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!projectId || view !== "project") {
-      setProjectTeams([]);
-      setProjectTeamsLoading(false);
-      setProjectTeamsError("");
       return;
     }
 
@@ -394,7 +390,6 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!projectId || view !== "project") {
-      setProjectJourney([]);
       return;
     }
 
@@ -415,9 +410,6 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!showCreateTask || !taskProjectId) {
-      setTaskFeatures([]);
-      setTaskTeams([]);
-      setTaskFeatureId("");
       return;
     }
 
@@ -839,11 +831,11 @@ export default function DashboardPage() {
       if (action === "APPROVE" || action === "REQUEST_CHANGES") setReviewDialogError(message);
       else setPageError(message);
     } finally { setWorkflowActionTaskId(null); }
-  }, [projectId, refreshDashboard]);
+  }, [projectId, refreshDashboard, setReviewDialogError, setReviewTask]);
   const openTaskReview = useCallback((taskId: string, title: string, projectName: string) => {
     setReviewTask({ id: taskId, title, projectName });
     setReviewDialogError("");
-  }, []);
+  }, [setReviewDialogError, setReviewTask]);
 
   const handleMarkAllRead = async () => {
     try {

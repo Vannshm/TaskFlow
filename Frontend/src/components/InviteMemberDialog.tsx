@@ -52,9 +52,6 @@ export default function InviteMemberDialog({
 
   useEffect(() => {
     if (selectedUser || query.trim().length < 2) {
-      setCandidates([]);
-      setSearching(false);
-      setSearchError("");
       return;
     }
 
@@ -166,7 +163,7 @@ export default function InviteMemberDialog({
           <div className="tf-invite-selected-user">
             <Avatar user={selectedUser} size="md" />
             <span><strong>{selectedUser.name}</strong><small>{selectedUser.email}</small></span>
-            <button type="button" onClick={() => { setSelectedUser(null); setQuery(""); }} disabled={submitting}>Change</button>
+            <button type="button" onClick={() => { setSelectedUser(null); setQuery(""); setCandidates([]); setSearching(false); setSearchError(""); }} disabled={submitting}>Change</button>
           </div>
         ) : (
           <>
@@ -177,7 +174,7 @@ export default function InviteMemberDialog({
                 autoFocus
                 autoComplete="off"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => { setQuery(event.target.value); setCandidates([]); setSearchError(""); setSearching(false); }}
                 placeholder="Search by name or email (e.g. Arun)"
                 maxLength={255}
               />
@@ -190,7 +187,7 @@ export default function InviteMemberDialog({
             ) : candidates.length > 0 ? (
               <div className="tf-invite-candidates" role="listbox" aria-label="Matching TaskFlow users">
                 {candidates.map((person) => (
-                  <button type="button" role="option" aria-selected="false" key={person.id} onClick={() => { setSelectedUser(person); setSubmitError(""); }}>
+                  <button type="button" role="option" aria-selected="false" key={person.id} onClick={() => { setSelectedUser(person); setCandidates([]); setSearching(false); setSearchError(""); setSubmitError(""); }}>
                     <Avatar user={person} size="md" />
                     <span><strong>{person.name}</strong><small>{person.email}</small></span>
                     <UserPlus size={15} />
