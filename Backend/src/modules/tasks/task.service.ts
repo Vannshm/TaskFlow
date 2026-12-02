@@ -853,9 +853,9 @@ export const updateTaskWorkflow = async (
         if (normalizedFeedback.length > 2000) {
           throw new TaskServiceError("Review feedback cannot exceed 2000 characters", 400, "REVIEW_FEEDBACK_TOO_LONG");
         }
-        data.status = TaskStatus.IN_PROGRESS;
+        data.status = TaskStatus.TODO;
         data.reviewFeedback = normalizedFeedback;
-        nextStatus = TaskStatus.IN_PROGRESS;
+        nextStatus = TaskStatus.TODO;
         activityAction = "TASK_CHANGES_REQUESTED";
       }
     }

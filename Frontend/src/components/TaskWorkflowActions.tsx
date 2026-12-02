@@ -23,7 +23,7 @@ function TaskWorkflowActions({ taskId, task, busy = false, onAction, onReview }:
     {permissions.canStart && <button type="button" className="tf-workflow-button start" onClick={() => onAction(taskId, "START")} disabled={busy}><Play size={12} /> {busy ? "Starting…" : "Start task"}</button>}
     {permissions.canSubmitForReview && <button type="button" className="tf-workflow-button submit" onClick={() => onAction(taskId, "SUBMIT_FOR_REVIEW")} disabled={busy}><Send size={12} /> {busy ? "Sending…" : "Submit for review"}</button>}
     {permissions.canReview && <button type="button" className="tf-workflow-button review" onClick={() => onReview(taskId, task.title, task.project.name)} disabled={busy}><ClipboardCheck size={12} /> Review submission</button>}
-    {task.reviewFeedback && task.status === "IN_PROGRESS" && <small className="tf-task-review-feedback" title={task.reviewFeedback}>Requested changes: {task.reviewFeedback}</small>}
+    {task.reviewFeedback && <small className="tf-task-review-feedback" title={task.reviewFeedback}>Reviewer feedback: {task.reviewFeedback}</small>}
   </div>;
 }
 export default memo(TaskWorkflowActions);
