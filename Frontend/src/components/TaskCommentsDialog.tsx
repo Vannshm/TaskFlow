@@ -58,13 +58,18 @@ function formatCommentDate(value: string) {
   });
 }
 
-function mentionToken(name: string) {
-  return "@" + name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+function mentionToken(name: string, userId: string) {
+  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return "@" + (slug || "teammate-" + userId.slice(0, 8).toLowerCase());
+}
+
+function containsMentionToken(content: string, token: string) {
+  return new RegExp("(^|[^a-z0-9-])" + token + "($|[^a-z0-9-])", "i").test(content);
 }
 
 function renderCommentContent(content: string, mentions: TaskComment["mentions"]) {
   const mentionByToken = new Map<string, MentionableUser>(
-    (mentions ?? []).map(({ user }) => [mentionToken(user.name).toLowerCase(), user] as const),
+    (mentions ?? []).map(({ user }) => [mentionToken(user.name, user.id).toLowerCase(), user] as const),
   );
   return content.split(/(@[a-z0-9][a-z0-9-]*)/gi).map((part, index) => {
     const mentionedUser = mentionByToken.get(part.toLowerCase());
@@ -172,7 +177,7 @@ export default function TaskCommentsDialog({
   const addMention = (target: "root" | "reply", userId: string) => {
     const mentionedUser = mentionableUsers.find((candidate) => candidate.id === userId);
     if (!mentionedUser) return;
-    const token = mentionToken(mentionedUser.name);
+    const token = mentionToken(mentionedUser.name, mentionedUser.id);
     if (target === "root") {
       if (draftMentionIds.includes(userId)) return;
       setDraft((current) => current + (current && !/\s$/.test(current) ? " " : "") + token + " ");
