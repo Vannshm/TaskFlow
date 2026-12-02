@@ -63,8 +63,8 @@ function mentionToken(name: string) {
 }
 
 function renderCommentContent(content: string, mentions: TaskComment["mentions"]) {
-  const mentionByToken = new Map(
-    (mentions ?? []).map(({ user }) => [mentionToken(user.name).toLowerCase(), user]),
+  const mentionByToken = new Map<string, MentionableUser>(
+    (mentions ?? []).map(({ user }) => [mentionToken(user.name).toLowerCase(), user] as const),
   );
   return content.split(/(@[a-z0-9][a-z0-9-]*)/gi).map((part, index) => {
     const mentionedUser = mentionByToken.get(part.toLowerCase());
