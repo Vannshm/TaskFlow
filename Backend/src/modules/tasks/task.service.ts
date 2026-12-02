@@ -499,7 +499,6 @@ export const updateTask = async (
     const isOwnerOrAdmin =
       membership.role === "OWNER" || membership.role === "ADMIN";
 
-    const isAssignee = task.assignedToId === userId;
 
     // Creator, project owner and admin have full update access.
     const canFullyUpdate = isCreator || isOwnerOrAdmin || task.team?.leadUserId === userId;
