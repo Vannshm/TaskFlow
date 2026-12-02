@@ -28,6 +28,17 @@ interface TaskComment {
   replies?: TaskComment[];
 }
 
+interface TaskCommentsDialogProps {
+  taskId: string;
+  taskTitle: string;
+  projectName: string;
+  currentUserId: string;
+  currentUser: User;
+  onClose: () => void;
+}
+
+const MAX_COMMENT_LENGTH = 5000;
+
 function formatCommentDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
