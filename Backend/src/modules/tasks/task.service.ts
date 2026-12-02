@@ -356,7 +356,7 @@ const addTaskWorkflowPermissions = <T extends {
   const canSubmitForReview = task.status === TaskStatus.IN_PROGRESS && isAssignee;
   const canReview = task.status === TaskStatus.IN_REVIEW && (
     isProjectManager ||
-    (!isAssignee && (isCreator || task.team?.leadUserId === userId))
+    (!isAssignee && (isCreator || isTeamMember || task.team?.leadUserId === userId))
   );
 
   const { createdById: _createdById, assignedToId: _assignedToId, project, team, ...publicTask } = task;
@@ -535,8 +535,6 @@ export const updateTask = async (
         ? input.teamId?.trim() || null
         : task.teamId ?? (input.featureId !== undefined ? nextFeatureTeamId : null);
 
-    // A normal assignee is still allowed to complete their own task, including
-    // older tasks that predate Features and team assignments.
     if (canFullyUpdate) {
       if (nextTeamId) {
         const team = await tx.projectTeam.findFirst({
@@ -829,7 +827,7 @@ export const updateTaskWorkflow = async (
 
       const canReview =
         isProjectManager ||
-        (!isAssignee && (isTaskCreator || task.team?.leadUserId === userId));
+        (!isAssignee && (isTaskCreator || isTeamMember || task.team?.leadUserId === userId));
       if (!canReview) {
         throw new TaskServiceError(
           "Only the project owner/admin, task creator, or team lead can review this submission",
@@ -891,7 +889,7 @@ export const updateTaskWorkflow = async (
           taskTitle: task.title,
           previousStatus: task.status,
           status: nextStatus,
-          ...(action === "REQUEST_CHANGES" ? { reviewFeedback: data.reviewFeedback } : {}),
+          ...(action === "REQUEST_CHANGES" ? { reviewFeedback: feedback?.trim() ?? "" } : {}),
         },
       },
     });
