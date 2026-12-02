@@ -30,7 +30,6 @@ import {
 import { formatDate, statusLabel } from "../projects/projectUtils";
 import "../projects/Projects.css";
 import TaskWorkflowActions, { type TaskWorkflowAction } from "../../components/TaskWorkflowActions";
-import TeamProgressPanel from "./TeamProgressPanel";
 
 interface ProjectWorkspaceActivity {
   id: string;
@@ -91,7 +90,7 @@ interface ProjectDetailsPageProps {
   onRemoveTeamMember: (teamId: string, userId: string) => Promise<void>;
 }
 
-type DetailsTab = "overview" | "progress" | "teams" | "journey" | "tasks" | "features" | "members";
+type DetailsTab = "overview" | "teams" | "journey" | "tasks" | "features" | "members";
 type TaskStatusFilter = "ALL" | ProjectTask["status"];
 
 export default function ProjectDetailsPage({
@@ -481,9 +480,6 @@ export default function ProjectDetailsPage({
         <button type="button" role="tab" aria-selected={activeTab === "overview"} className={activeTab === "overview" ? "active" : ""} onClick={() => setActiveTab("overview")}>
           Overview
         </button>
-        <button type="button" role="tab" aria-selected={activeTab === "progress"} className={activeTab === "progress" ? "active" : ""} onClick={() => setActiveTab("progress")}>
-          Progress
-        </button>
         <button type="button" role="tab" aria-selected={activeTab === "teams"} className={activeTab === "teams" ? "active" : ""} onClick={() => setActiveTab("teams")}>
           Teams <span>{teams.length}</span>
         </button>
@@ -589,27 +585,6 @@ export default function ProjectDetailsPage({
             </section>
           </div>
         </>
-      )}
-
-      {activeTab === "progress" && (
-        <TeamProgressPanel
-          teams={teams}
-          features={features}
-          tasks={tasks}
-          teamsLoading={teamsLoading}
-          teamsError={teamsError}
-          onRefreshTeams={onRefreshTeams}
-          onViewTeamTasks={(teamId) => {
-            setTaskTeamFilter(teamId);
-            setTaskStatusFilter("ALL");
-            setActiveTab("tasks");
-          }}
-          onViewProjectTasks={() => {
-            setTaskTeamFilter("ALL");
-            setTaskStatusFilter("ALL");
-            setActiveTab("tasks");
-          }}
-        />
       )}
 
       {activeTab === "teams" && (
