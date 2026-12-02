@@ -1295,6 +1295,7 @@ export default function DashboardPage() {
                       setProjectTeamsProjectId(selectedProject.id);
                     } catch (error) {
                       setProjectTeamsError(error instanceof Error ? error.message : "Could not load project teams.");
+                      setProjectTeamsProjectId(selectedProject.id);
                     } finally {
                       setProjectTeamsRefreshing(false);
                     }
@@ -1337,6 +1338,7 @@ export default function DashboardPage() {
                       method: "DELETE",
                     });
                     setProjectTeams((current) => current.filter((team) => team.id !== teamId));
+                    setProjectTeamsProjectId(selectedProject.id);
                     setPageNotice("Project team deleted successfully.");
                   }}
                   onAddTeamMember={async (teamId, memberUserId) => {
