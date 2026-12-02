@@ -93,6 +93,7 @@ model User {
 
   // Tasks assigned to this user
   assignedTasks Task[] @relation("TaskAssignee")
+  reviewedTasks Task[] @relation("TaskReviewer")
 
   // Comments written by this user
   comments Comment[] @relation("CommentAuthor")
@@ -236,6 +237,11 @@ model Task {
   dueDate  DateTime? @db.Timestamptz(3)
   position Int       @default(0)
 
+  submittedForReviewAt DateTime? @db.Timestamptz(3)
+  reviewedAt           DateTime? @db.Timestamptz(3)
+  reviewFeedback       String?   @db.Text
+  reviewedById         String?   @db.Uuid
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
@@ -243,6 +249,7 @@ model Task {
 
   createdBy User @relation("TaskCreator", fields: [createdById],references: [id], onDelete: Restrict )
   assignedTo User? @relation( "TaskAssignee",fields: [assignedToId], references: [id], onDelete: SetNull )
+  reviewedBy User? @relation("TaskReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   feature ProjectFeature? @relation(fields: [featureId], references: [id], onDelete: SetNull)
   team    ProjectTeam?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
@@ -257,6 +264,7 @@ model Task {
   @@index([projectId, featureId])
   @@index([projectId, teamId])
   @@index([dueDate])
+  @@index([reviewedById])
 }
 
 model ProjectFeature {
